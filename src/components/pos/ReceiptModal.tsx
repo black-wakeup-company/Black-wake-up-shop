@@ -325,7 +325,7 @@ ${
             /* ========================================================================= */
             <div
               id="printable-document"
-              className="format-facture w-full bg-white border border-slate-300 p-6 sm:p-8 shadow-sm text-slate-900 text-xs rounded-sm space-y-6"
+              className="format-facture w-full min-w-0 bg-white border border-slate-300 p-4 sm:p-8 shadow-sm text-slate-900 text-xs rounded-sm space-y-4 sm:space-y-6"
             >
               {/* Header: Company & Invoice Info */}
               <div className="flex flex-col sm:flex-row justify-between items-start gap-4 pb-4 border-b-2 border-slate-900 print-avoid-break">
@@ -402,7 +402,7 @@ ${
               </div>
 
               {/* Line items full table */}
-              <div className="overflow-x-auto">
+              <div className="hidden sm:block overflow-x-auto">
                 <table className="w-full text-left border-collapse border border-slate-200">
                   <thead>
                     <tr className="bg-slate-900 text-white text-[11px] uppercase tracking-wider">
@@ -451,6 +451,26 @@ ${
                     })}
                   </tbody>
                 </table>
+              </div>
+              <div className="sm:hidden space-y-2">
+                {sale.items.map((item, idx) => (
+                  <div key={idx} className="rounded-lg border border-slate-200 bg-white p-3 print-avoid-break">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-slate-900 break-words">{idx + 1}. {item.productName}</p>
+                        <p className="mt-1 text-[10px] font-mono text-slate-500">Réf. {item.sku || '—'}</p>
+                      </div>
+                      <p className="shrink-0 text-xs font-bold text-slate-900">{formatMoney(item.total)}</p>
+                    </div>
+                    <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2 text-[10px] text-slate-600">
+                      <span>{item.quantity} × {formatMoney(item.unitPrice)}</span>
+                      <span className="font-mono">{(item.total / currentRate).toFixed(2)} USD</span>
+                    </div>
+                    {item.discountPercentage > 0 && (
+                      <p className="mt-1 text-[10px] font-semibold text-emerald-700">Remise : {item.discountPercentage}%</p>
+                    )}
+                  </div>
+                ))}
               </div>
 
               {/* Totals & Signature layout */}
