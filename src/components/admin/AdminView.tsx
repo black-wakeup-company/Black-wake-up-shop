@@ -15,7 +15,6 @@ import {
   Wallet,
   UserCheck,
   ShoppingBag,
-  Lock,
   Cloud,
   ChevronRight,
   LayoutDashboard
@@ -86,14 +85,6 @@ export const AdminView: React.FC<AdminViewProps> = ({ onOpenSettings: _onOpenSet
                 <ShoppingBag className="h-4 w-4" />
                 <span>Ouvrir la caisse</span>
                 <ChevronRight className="h-3.5 w-3.5 opacity-70" />
-              </button>
-              <button
-                onClick={lockAdmin}
-                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-white/10 bg-black/10 px-3.5 text-xs font-semibold text-white/75 transition-all hover:border-white/25 hover:bg-white/10 hover:text-white focus:outline-none focus:ring-2 focus:ring-white/40"
-                title="Verrouiller la session administrateur"
-              >
-                <Lock className="h-3.5 w-3.5" />
-                <span>Verrouiller</span>
               </button>
             </div>
           </div>
