@@ -47,7 +47,7 @@ export const Header: React.FC<HeaderProps> = ({
     <>
       <header className="sticky top-0 z-40 bg-white/90 backdrop-blur-xl border-b border-emerald-950/10 shadow-[0_8px_28px_rgba(16,37,31,0.06)]">
         <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between gap-2 sm:gap-4 min-h-16 py-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-4 min-h-16 py-2">
             {/* Zone 1: Wordmark & Logo */}
             <div className="flex items-center gap-2 shrink-0 min-w-0">
               {settings.logo ? (
@@ -67,7 +67,7 @@ export const Header: React.FC<HeaderProps> = ({
             </div>
 
             {/* Zone 2: Mode Switcher + Taux du jour Badge */}
-            <div className="flex items-center gap-1.5 sm:gap-3">
+            <div className="flex min-w-0 flex-1 items-center justify-end gap-1.5 sm:flex-none sm:gap-3">
               {/* Dual Mode Switcher (Partie Caisse vs Partie Admin stylée avec icône) */}
               <nav className="flex items-center gap-1 p-1 bg-slate-100/80 rounded-2xl border border-slate-200/80 shadow-inner shrink-0">
                 <button
@@ -112,7 +112,7 @@ export const Header: React.FC<HeaderProps> = ({
               <button
                 type="button"
                 onClick={() => setIsRateModalOpen(true)}
-                className="flex items-center gap-1.5 px-2.5 py-2 text-xs font-extrabold bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200/80 rounded-xl transition-all cursor-pointer whitespace-nowrap shadow-sm"
+                className="flex min-w-0 items-center gap-1 px-2 py-2 text-[10px] sm:gap-1.5 sm:px-2.5 sm:text-xs font-extrabold bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200/80 rounded-xl transition-all cursor-pointer whitespace-nowrap shadow-sm"
                 title="Taux du jour Dollar/Franc Congolais (cliquez pour modifier)"
               >
                 <TrendingUp className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
@@ -139,23 +139,14 @@ export const Header: React.FC<HeaderProps> = ({
               {/* Lock Screen Trigger */}
               <button
                 type="button"
-                onClick={lockScreen}
-                className="flex items-center gap-1 px-3 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
-                title="Verrouiller l'écran avec code PIN"
+                onClick={workspaceMode === 'admin' ? lockAdmin : lockScreen}
+                className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-100 text-slate-700 transition-colors hover:bg-slate-200 cursor-pointer"
+                title={workspaceMode === 'admin' ? "Verrouiller l'administration" : "Verrouiller l'écran avec code PIN"}
+                aria-label={workspaceMode === 'admin' ? "Verrouiller l'administration" : "Verrouiller l'écran"}
               >
                 <Lock className="w-3.5 h-3.5 text-slate-600 shrink-0" />
-                <span className="hidden lg:inline">Verrouiller</span>
+                
               </button>
-
-              {workspaceMode === 'admin' && (
-                <button
-                  onClick={lockAdmin}
-                  className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
-                  title="Quitter le mode admin"
-                >
-                  <span className="hidden sm:inline">Quitter Admin</span>
-                </button>
-              )}
 
               {/* Settings button accessible only to Admin or when authenticated */}
               {workspaceMode === 'admin' && (
