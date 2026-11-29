@@ -253,11 +253,11 @@ function BoutiqueApp({ ownerEmail, storeId, onSignOut, onUpdateStoreName }: { ow
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col text-slate-900 selection:bg-slate-900 selection:text-white">
+    <div className="min-h-screen w-full min-w-0 max-w-full overflow-x-clip bg-slate-50 flex flex-col text-slate-900 selection:bg-slate-900 selection:text-white">
       {showLegacyMigration && <LegacyMigrationNotice onDismiss={() => setShowLegacyMigration(false)} />}
-      <div className="flex items-center justify-between gap-3 bg-slate-900 px-4 py-2 text-xs text-white">
-        <span className="truncate text-slate-300">Espace propriétaire · {ownerEmail || 'Compte Google connecté'}</span>
-        <div className="flex shrink-0 items-center gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-900 px-3 sm:px-4 py-2 text-xs text-white">
+        <span className="min-w-0 flex-1 truncate text-slate-300">Espace propriétaire · {ownerEmail || 'Compte Google connecté'}</span>
+        <div className="flex max-w-full shrink-0 flex-wrap items-center justify-end gap-2">
           <button onClick={() => void handleLocalReset()} disabled={isLocalResetting} className="rounded-lg border border-amber-300/40 px-3 py-1.5 font-semibold text-amber-200 hover:bg-white/10 disabled:opacity-50">{isLocalResetting ? 'Nettoyage…' : 'Réinitialiser les données locales'}</button>
           <button onClick={onSignOut} className="rounded-lg border border-white/20 px-3 py-1.5 font-semibold hover:bg-white/10">Déconnexion</button>
         </div>
@@ -267,7 +267,7 @@ function BoutiqueApp({ ownerEmail, storeId, onSignOut, onUpdateStoreName }: { ow
         onOpenSettings={() => setIsSettingsOpen(true)}
         onOpenAdminAuth={() => setIsAdminPinOpen(true)}
       />
-      <main className="flex-1 pb-10">
+      <main className="min-w-0 w-full flex-1 pb-10">
         {workspaceMode === 'caisse' ? (
           <CaisseWorkspace onOpenAdmin={() => setIsAdminPinOpen(true)} />
         ) : (
