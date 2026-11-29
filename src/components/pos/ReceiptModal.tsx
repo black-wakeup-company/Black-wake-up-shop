@@ -92,9 +92,9 @@ ${
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-950/70 backdrop-blur-md overflow-y-auto">
+    <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center p-2 sm:p-4 bg-slate-950/70 backdrop-blur-md overflow-y-auto overscroll-contain">
       <div
-        className={`relative w-full bg-white rounded-3xl shadow-2xl overflow-hidden border border-white/70 my-4 sm:my-8 transition-all ${
+        className={`relative flex w-full max-h-[calc(100dvh-1rem)] flex-col bg-white rounded-3xl shadow-2xl overflow-hidden border border-white/70 my-0 sm:my-4 transition-all ${
           printFormat === 'facture' ? 'max-w-3xl' : 'max-w-md'
         }`}
       >
@@ -154,7 +154,7 @@ ${
         </div>
 
         {/* Printable View Container with dynamic scroll for review */}
-        <div className="p-3 sm:p-6 bg-slate-100/70 max-h-[70vh] overflow-y-auto flex justify-center">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 sm:p-6 bg-slate-100/70 flex justify-center">
           {/* ========================================================================= */}
           {/* FORMAT 1: TICKET DE CAISSE THERMIQUE 80mm */}
           {/* ========================================================================= */}
@@ -356,7 +356,7 @@ ${
                 </div>
 
                 {/* Invoice Meta Box */}
-                <div className="sm:text-right bg-slate-50 p-4 rounded-xl border border-slate-200 min-w-[240px]">
+                <div className="w-full sm:w-auto sm:min-w-[240px] sm:text-right bg-slate-50 p-4 rounded-xl border border-slate-200">
                   <span className="inline-block px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-slate-900 text-white mb-2">
                     Facture Commerciale
                   </span>
