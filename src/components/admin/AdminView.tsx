@@ -30,7 +30,7 @@ interface AdminViewProps {
 
 export const AdminView: React.FC<AdminViewProps> = ({ onOpenSettings: _onOpenSettings, onSwitchToCaisse, onOpenCloudSync }) => {
   const [adminTab, setAdminTab] = useState<AdminTab>('reports');
-  const { lockAdmin, settings } = useBoutique();
+  const { settings } = useBoutique();
 
   const navItems: { id: AdminTab; label: string; description: string; icon: React.ReactNode }[] = [
     { id: 'reports', label: 'Vue d’ensemble', description: 'Bilan & analyse', icon: <LayoutDashboard className="w-4 h-4" /> },
