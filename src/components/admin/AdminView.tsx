@@ -45,7 +45,7 @@ export const AdminView: React.FC<AdminViewProps> = ({ onOpenSettings: _onOpenSet
   const activeItem = navItems.find((item) => item.id === adminTab) ?? navItems[0];
 
   return (
-    <div className="min-h-full space-y-5 sm:space-y-7">
+    <div className="min-h-full w-full min-w-0 max-w-full space-y-5 overflow-x-clip sm:space-y-7">
       <section className="relative isolate overflow-hidden rounded-[1.65rem] bg-[#0b211b] text-white shadow-[0_22px_60px_rgba(8,35,27,0.16)]">
         <div className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(circle_at_82%_0%,rgba(16,185,129,0.30),transparent_34%),radial-gradient(circle_at_0%_100%,rgba(6,95,70,0.55),transparent_42%)]" />
         <div className="pointer-events-none absolute -right-20 -top-28 -z-10 h-72 w-72 rounded-full border border-white/[0.07]" />
