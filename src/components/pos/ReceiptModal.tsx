@@ -402,7 +402,7 @@ ${
               </div>
 
               {/* Line items full table */}
-              <div className="hidden sm:block overflow-x-auto">
+              <div className="invoice-items-table hidden sm:block overflow-x-auto">
                 <table className="w-full text-left border-collapse border border-slate-200">
                   <thead>
                     <tr className="bg-slate-900 text-white text-[11px] uppercase tracking-wider">
@@ -452,7 +452,7 @@ ${
                   </tbody>
                 </table>
               </div>
-              <div className="sm:hidden space-y-2">
+              <div className="invoice-items-mobile sm:hidden space-y-2">
                 {sale.items.map((item, idx) => (
                   <div key={idx} className="rounded-lg border border-slate-200 bg-white p-3 print-avoid-break">
                     <div className="flex items-start justify-between gap-3">
