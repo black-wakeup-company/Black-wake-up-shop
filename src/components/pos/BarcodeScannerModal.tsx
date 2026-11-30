@@ -302,7 +302,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
               {torchEnabled ? <FlashlightOff className="w-4 h-4 text-amber-300" /> : <Flashlight className="w-4 h-4" />}
             </button>
             <button
-              onClick={() => setSoundEnabled((v) => !v)
+              onClick={() => setSoundEnabled((v) => !v)}
               className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
               title={soundEnabled ? 'Désactiver le bip' : 'Activer le bip'}
             >
