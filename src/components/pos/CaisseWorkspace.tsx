@@ -134,8 +134,8 @@ export const CaisseWorkspace: React.FC<CaisseWorkspaceProps> = ({ onOpenAdmin })
 
       {/* Cash Session Modal (Tiroir de caisse) */}
       {isSessionModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
-          <div className="relative w-full max-w-sm bg-white rounded-2xl shadow-2xl p-6 border border-slate-200 space-y-4">
+        <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center overflow-y-auto overscroll-contain p-3 sm:p-4 bg-slate-900/60 backdrop-blur-sm">
+          <div className="relative w-full max-w-sm max-h-[calc(100dvh-1.5rem)] overflow-y-auto overscroll-contain bg-white rounded-2xl shadow-2xl p-4 sm:p-6 border border-slate-200 space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div className="flex items-center gap-2">
                 <Wallet className="w-5 h-5 text-slate-900" />
