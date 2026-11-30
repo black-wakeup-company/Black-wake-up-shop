@@ -67,7 +67,7 @@ export const CaisseWorkspace: React.FC<CaisseWorkspaceProps> = ({ onOpenAdmin })
   };
 
   return (
-    <div className="space-y-4">
+    <div className="w-full min-w-0 max-w-full space-y-4 overflow-x-clip">
       {/* Cashier Bar / Top Context Ribbon */}
       <div className="bg-white border-b border-slate-200">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5">
