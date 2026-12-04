@@ -27,7 +27,7 @@ export const SalesView: React.FC = () => {
   const filteredSales = useMemo(() => {
     const now = new Date();
     const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-    const weekStart = todayStart - 7 * 24 * 60 * 60 * 1000;
+    const weekStart = todayStart - 6 * 24 * 60 * 60 * 1000;
     const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
 
     return sales.filter((sale) => {
@@ -91,28 +91,42 @@ export const SalesView: React.FC = () => {
   };
 
   const handleExportSalesCSV = () => {
-    const headers = ['Numero_Ticket', 'Date', 'Client', 'Caissier', 'Mode_Paiement', 'Total_TTC', 'Articles', 'Statut'];
-    const rows = filteredSales.map((s) => {
-      const itemsStr = s.items.map((it) => `${it.productName} (x${it.quantity})`).join(' ; ');
+    const escapeCsvCell = (value: string | number) => {
+      const text = String(value);
+      // Prevent spreadsheet formula execution in user-controlled text fields.
+      const safeText = /^[=+@-]/.test(text) ? \`'\${text}\` : text;
+      return \`"\${safeText.replace(/"/g, '""')}"\`;
+    };
+    const headers = [
+      'Numero_Ticket', 'Date', 'Client', 'Caissier',
+      'Mode_Paiement', 'Total_TTC', 'Articles', 'Statut'
+    ];
+    const rows = filteredSales.map((sale) => {
+      const itemsText = sale.items
+        .map((item) => \`\${item.productName} (x\${item.quantity})\`)
+        .join(' ; ');
       return [
-        `"${s.id}"`,
-        `"${new Date(s.date).toLocaleString('fr-FR')}"`,
-        `"${s.customerName.replace(/"/g, '""')}"`,
-        `"${s.cashierName}"`,
-        `"${s.paymentMethod}"`,
-        s.total,
-        `"${itemsStr.replace(/"/g, '""')}"`,
-        `"${s.status}"`
+        escapeCsvCell(sale.id),
+        escapeCsvCell(new Date(sale.date).toLocaleString('fr-FR')),
+        escapeCsvCell(sale.customerName),
+        escapeCsvCell(sale.cashierName),
+        escapeCsvCell(paymentMethodLabel(sale.paymentMethod)),
+        sale.total,
+        escapeCsvCell(itemsText),
+        escapeCsvCell(sale.status === 'refunded' ? 'Remboursé' : 'Payé')
       ].join(',');
     });
 
-    const csvContent = 'data:text/csv;charset=utf-8,\uFEFF' + [headers.join(','), ...rows].join('\n');
+    const csvContent = '\\uFEFF' + [headers.join(','), ...rows].join('\\r\\n');
+    const file = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const fileUrl = URL.createObjectURL(file);
     const link = document.createElement('a');
-    link.setAttribute('href', encodeURI(csvContent));
-    link.setAttribute('download', `journal_ventes_${new Date().toISOString().slice(0, 10)}.csv`);
+    link.href = fileUrl;
+    link.download = \`journal_ventes_\${new Date().toISOString().slice(0, 10)}.csv\`;
     document.body.appendChild(link);
     link.click();
     link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(fileUrl), 1000);
     showToast('Journal des ventes exporté au format CSV', 'success');
   };
 
@@ -257,6 +271,7 @@ export const SalesView: React.FC = () => {
             <option value="carte">Carte CB</option>
             <option value="mobile_money">Mobile Pay</option>
             <option value="credit">Crédit client</option>
+            <option value="virement">Virement</option>
           </select>
         </div>
 
