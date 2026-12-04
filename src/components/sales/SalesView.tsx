@@ -94,8 +94,8 @@ export const SalesView: React.FC = () => {
     const escapeCsvCell = (value: string | number) => {
       const text = String(value);
       // Prevent spreadsheet formula execution in user-controlled text fields.
-      const safeText = /^[=+@-]/.test(text) ? \`'\${text}\` : text;
-      return \`"\${safeText.replace(/"/g, '""')}"\`;
+      const safeText = /^[=+@-]/.test(text) ? `'${text}` : text;
+      return `"${safeText.replace(/"/g, '""')}"`;
     };
     const headers = [
       'Numero_Ticket', 'Date', 'Client', 'Caissier',
@@ -103,7 +103,7 @@ export const SalesView: React.FC = () => {
     ];
     const rows = filteredSales.map((sale) => {
       const itemsText = sale.items
-        .map((item) => \`\${item.productName} (x\${item.quantity})\`)
+        .map((item) => `${item.productName} (x${item.quantity})`)
         .join(' ; ');
       return [
         escapeCsvCell(sale.id),
@@ -122,7 +122,7 @@ export const SalesView: React.FC = () => {
     const fileUrl = URL.createObjectURL(file);
     const link = document.createElement('a');
     link.href = fileUrl;
-    link.download = \`journal_ventes_\${new Date().toISOString().slice(0, 10)}.csv\`;
+    link.download = `journal_ventes_${new Date().toISOString().slice(0, 10)}.csv`;
     document.body.appendChild(link);
     link.click();
     link.remove();
