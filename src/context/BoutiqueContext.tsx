@@ -14,7 +14,13 @@ import {
   BoutiqueSettings,
   PaymentMethod,
   Cashier,
-  WorkspaceMode
+  WorkspaceMode,
+  Supplier,
+  PurchaseOrder,
+  PurchaseReceipt,
+  SupplierPayment,
+  SupplierRefund,
+  SupplierLedgerEntry
 } from '../types/boutique';
 import {
   DEFAULT_PRODUCTS,
@@ -107,6 +113,14 @@ interface BoutiqueContextType {
   addExpense: (expense: Omit<Expense, 'id'>) => void;
   deleteExpense: (id: string) => void;
 
+  // Suppliers and procurement records (operations are added in subsequent steps)
+  suppliers: Supplier[];
+  purchaseOrders: PurchaseOrder[];
+  purchaseReceipts: PurchaseReceipt[];
+  supplierPayments: SupplierPayment[];
+  supplierRefunds: SupplierRefund[];
+  supplierLedgerEntries: SupplierLedgerEntry[];
+
   // Cash Register Session
   cashSession: CashSession;
   openCashSession: (openingAmount: number) => void;
@@ -137,6 +151,12 @@ const STORAGE_KEYS = {
   CUSTOMERS: 'boutiquepro_customers_v2',
   SALES: 'boutiquepro_sales_v2',
   EXPENSES: 'boutiquepro_expenses_v2',
+  SUPPLIERS: 'boutiquepro_suppliers_v1',
+  PURCHASE_ORDERS: 'boutiquepro_purchase_orders_v1',
+  PURCHASE_RECEIPTS: 'boutiquepro_purchase_receipts_v1',
+  SUPPLIER_PAYMENTS: 'boutiquepro_supplier_payments_v1',
+  SUPPLIER_REFUNDS: 'boutiquepro_supplier_refunds_v1',
+  SUPPLIER_LEDGER: 'boutiquepro_supplier_ledger_v1',
   SETTINGS: 'boutiquepro_settings_v2',
   CASH_SESSION: 'boutiquepro_cash_session_v2'
 };
@@ -308,6 +328,56 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
     }
   });
 
+  // Supplier and procurement records; each key is scoped to the active boutique.
+  const [suppliers, setSuppliers] = useState<Supplier[]>(() => {
+    try {
+      const saved = localStorage.getItem(storageKey('SUPPLIERS'));
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [purchaseOrders, setPurchaseOrders] = useState<PurchaseOrder[]>(() => {
+    try {
+      const saved = localStorage.getItem(storageKey('PURCHASE_ORDERS'));
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [purchaseReceipts, setPurchaseReceipts] = useState<PurchaseReceipt[]>(() => {
+    try {
+      const saved = localStorage.getItem(storageKey('PURCHASE_RECEIPTS'));
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [supplierPayments, setSupplierPayments] = useState<SupplierPayment[]>(() => {
+    try {
+      const saved = localStorage.getItem(storageKey('SUPPLIER_PAYMENTS'));
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [supplierRefunds, setSupplierRefunds] = useState<SupplierRefund[]>(() => {
+    try {
+      const saved = localStorage.getItem(storageKey('SUPPLIER_REFUNDS'));
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [supplierLedgerEntries, setSupplierLedgerEntries] = useState<SupplierLedgerEntry[]>(() => {
+    try {
+      const saved = localStorage.getItem(storageKey('SUPPLIER_LEDGER'));
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+
   // Settings
   const [settings, setSettings] = useState<BoutiqueSettings>(() => {
     const baseSettings = { ...(isTenant ? createEmptySettings() : DEFAULT_SETTINGS), ...(initialSettings || {}) };
@@ -414,6 +484,54 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
       console.warn('LocalStorage error saving expenses', e);
     }
   }, [expenses]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(storageKey('SUPPLIERS'), JSON.stringify(suppliers));
+    } catch (e) {
+      console.warn('LocalStorage error saving suppliers', e);
+    }
+  }, [suppliers]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(storageKey('PURCHASE_ORDERS'), JSON.stringify(purchaseOrders));
+    } catch (e) {
+      console.warn('LocalStorage error saving purchase orders', e);
+    }
+  }, [purchaseOrders]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(storageKey('PURCHASE_RECEIPTS'), JSON.stringify(purchaseReceipts));
+    } catch (e) {
+      console.warn('LocalStorage error saving purchase receipts', e);
+    }
+  }, [purchaseReceipts]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(storageKey('SUPPLIER_PAYMENTS'), JSON.stringify(supplierPayments));
+    } catch (e) {
+      console.warn('LocalStorage error saving supplier payments', e);
+    }
+  }, [supplierPayments]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(storageKey('SUPPLIER_REFUNDS'), JSON.stringify(supplierRefunds));
+    } catch (e) {
+      console.warn('LocalStorage error saving supplier refunds', e);
+    }
+  }, [supplierRefunds]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(storageKey('SUPPLIER_LEDGER'), JSON.stringify(supplierLedgerEntries));
+    } catch (e) {
+      console.warn('LocalStorage error saving supplier ledger', e);
+    }
+  }, [supplierLedgerEntries]);
 
   useEffect(() => {
     try {
@@ -957,6 +1075,12 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
       customers,
       sales,
       expenses,
+      suppliers,
+      purchaseOrders,
+      purchaseReceipts,
+      supplierPayments,
+      supplierRefunds,
+      supplierLedgerEntries,
       cashSession
     };
     return JSON.stringify(backupData, null, 2);
@@ -990,6 +1114,24 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
       if (parsed.expenses && Array.isArray(parsed.expenses)) {
         setExpenses(parsed.expenses);
       }
+      if (parsed.suppliers && Array.isArray(parsed.suppliers)) {
+        setSuppliers(parsed.suppliers);
+      }
+      if (parsed.purchaseOrders && Array.isArray(parsed.purchaseOrders)) {
+        setPurchaseOrders(parsed.purchaseOrders);
+      }
+      if (parsed.purchaseReceipts && Array.isArray(parsed.purchaseReceipts)) {
+        setPurchaseReceipts(parsed.purchaseReceipts);
+      }
+      if (parsed.supplierPayments && Array.isArray(parsed.supplierPayments)) {
+        setSupplierPayments(parsed.supplierPayments);
+      }
+      if (parsed.supplierRefunds && Array.isArray(parsed.supplierRefunds)) {
+        setSupplierRefunds(parsed.supplierRefunds);
+      }
+      if (parsed.supplierLedgerEntries && Array.isArray(parsed.supplierLedgerEntries)) {
+        setSupplierLedgerEntries(parsed.supplierLedgerEntries);
+      }
       if (parsed.cashiers && Array.isArray(parsed.cashiers)) {
         setCashiers(parsed.cashiers);
       }
@@ -1015,6 +1157,12 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
     setCustomers(isTenant ? [] : DEFAULT_CUSTOMERS);
     setSales(isTenant ? [] : DEFAULT_SALES);
     setExpenses(isTenant ? [] : DEFAULT_EXPENSES);
+    setSuppliers([]);
+    setPurchaseOrders([]);
+    setPurchaseReceipts([]);
+    setSupplierPayments([]);
+    setSupplierRefunds([]);
+    setSupplierLedgerEntries([]);
     setCashiers(isTenant && storeId ? [createOwnerCashier(storeId)] : DEFAULT_CASHIERS);
     setActiveCashierState(isTenant && storeId ? createOwnerCashier(storeId) : DEFAULT_CASHIERS[0]);
     setSettings(isTenant ? createEmptySettings() : DEFAULT_SETTINGS);
@@ -1078,6 +1226,12 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
         expenses,
         addExpense,
         deleteExpense,
+        suppliers,
+        purchaseOrders,
+        purchaseReceipts,
+        supplierPayments,
+        supplierRefunds,
+        supplierLedgerEntries,
         cashSession,
         openCashSession,
         closeCashSession,
