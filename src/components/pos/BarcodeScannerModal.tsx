@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Html5Qrcode, Html5QrcodeSupportedFormats } from 'html5-qrcode';
 import { useBoutique } from '../../context/BoutiqueContext';
-import { Camera, X, CheckCircle2, AlertCircle, RefreshCw, Barcode, Plus, Volume2, VolumeX } from 'lucide-react';
+import { Camera, X, CheckCircle2, AlertCircle, RefreshCw, Barcode, Plus, Volume2, VolumeX, Flashlight, FlashlightOff } from 'lucide-react';
 import { Product } from '../../types/boutique';
 
 interface BarcodeScannerModalProps {
@@ -24,6 +24,8 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
   const [manualCode, setManualCode] = useState('');
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment');
+  const [torchSupported, setTorchSupported] = useState(false);
+  const [torchEnabled, setTorchEnabled] = useState(false);
 
   const scannerRef = useRef<Html5Qrcode | null>(null);
   const readerElementId = 'barcode-camera-scanner-reader';
@@ -181,6 +183,13 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
 
       if (isComponentMounted.current) {
         setIsScanning(true);
+        setTorchEnabled(false);
+        try {
+          const capabilities = html5QrCode.getRunningTrackCapabilities() as MediaTrackCapabilities & { torch?: boolean };
+          setTorchSupported(Boolean(capabilities.torch));
+        } catch {
+          setTorchSupported(false);
+        }
       }
     } catch (err: any) {
       console.warn('Camera scanner start error:', err);
@@ -209,6 +218,8 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
     }
     if (isComponentMounted.current) {
       setIsScanning(false);
+      setTorchEnabled(false);
+      setTorchSupported(false);
     }
   };
 
@@ -232,6 +243,24 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
       stopScanner();
     };
   }, [isOpen, facingMode]);
+
+  const toggleTorch = async () => {
+    const scanner = scannerRef.current;
+    if (!scanner || !isScanning || !torchSupported) return;
+
+    const nextEnabled = !torchEnabled;
+    try {
+      const constraints = {
+        advanced: [{ torch: nextEnabled }]
+      } as unknown as MediaTrackConstraints;
+      await scanner.applyVideoConstraints(constraints);
+      setTorchEnabled(nextEnabled);
+    } catch (error) {
+      console.warn('Scanner torch toggle failed:', error);
+      setTorchEnabled(false);
+      showToast("Le flash n'a pas pu être activé sur cette caméra.", 'warning');
+    }
+  };
 
   const toggleCameraFacing = async () => {
     await stopScanner();
@@ -262,6 +291,16 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
             </div>
           </div>
           <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={toggleTorch}
+              disabled={!isScanning || !torchSupported}
+              className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+              title={torchSupported ? (torchEnabled ? "Éteindre le flash" : "Allumer le flash") : "Flash non disponible sur cet appareil"}
+              aria-label={torchEnabled ? "Éteindre le flash" : "Allumer le flash"}
+            >
+              {torchEnabled ? <FlashlightOff className="w-4 h-4 text-amber-300" /> : <Flashlight className="w-4 h-4" />}
+            </button>
             <button
               onClick={() => setSoundEnabled((v) => !v)}
               className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"

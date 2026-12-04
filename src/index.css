@@ -15,6 +15,12 @@
 }
 
 @layer base {
+  html, body, #root {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    overflow-x: clip;
+  }
   * { -webkit-tap-highlight-color: transparent; }
   html { min-width: 320px; scroll-behavior: smooth; }
   body {
@@ -90,6 +96,8 @@
   #printable-document * { visibility: visible !important; }
   #printable-document.format-ticket { max-width: 80mm !important; width: 80mm !important; margin: 0 auto !important; padding: 4mm !important; font-size: 11px !important; }
   #printable-document.format-facture { max-width: 100% !important; width: 100% !important; padding: 8mm !important; font-size: 12px !important; }
+  .invoice-items-table { display: block !important; }
+  .invoice-items-mobile { display: none !important; }
   .print-avoid-break { page-break-inside: avoid !important; break-inside: avoid !important; }
   @page { margin: 6mm; size: auto; }
 }

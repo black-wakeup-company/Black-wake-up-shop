@@ -15,7 +15,6 @@ import {
   Wallet,
   UserCheck,
   ShoppingBag,
-  Lock,
   Cloud,
   ChevronRight,
   LayoutDashboard
@@ -31,7 +30,7 @@ interface AdminViewProps {
 
 export const AdminView: React.FC<AdminViewProps> = ({ onOpenSettings: _onOpenSettings, onSwitchToCaisse, onOpenCloudSync }) => {
   const [adminTab, setAdminTab] = useState<AdminTab>('reports');
-  const { lockAdmin, settings } = useBoutique();
+  const { settings } = useBoutique();
 
   const navItems: { id: AdminTab; label: string; description: string; icon: React.ReactNode }[] = [
     { id: 'reports', label: 'Vue d’ensemble', description: 'Bilan & analyse', icon: <LayoutDashboard className="w-4 h-4" /> },
@@ -46,7 +45,7 @@ export const AdminView: React.FC<AdminViewProps> = ({ onOpenSettings: _onOpenSet
   const activeItem = navItems.find((item) => item.id === adminTab) ?? navItems[0];
 
   return (
-    <div className="min-h-full space-y-5 sm:space-y-7">
+    <div className="min-h-full w-full min-w-0 max-w-full space-y-5 overflow-x-clip sm:space-y-7">
       <section className="relative isolate overflow-hidden rounded-[1.65rem] bg-[#0b211b] text-white shadow-[0_22px_60px_rgba(8,35,27,0.16)]">
         <div className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(circle_at_82%_0%,rgba(16,185,129,0.30),transparent_34%),radial-gradient(circle_at_0%_100%,rgba(6,95,70,0.55),transparent_42%)]" />
         <div className="pointer-events-none absolute -right-20 -top-28 -z-10 h-72 w-72 rounded-full border border-white/[0.07]" />
@@ -86,14 +85,6 @@ export const AdminView: React.FC<AdminViewProps> = ({ onOpenSettings: _onOpenSet
                 <ShoppingBag className="h-4 w-4" />
                 <span>Ouvrir la caisse</span>
                 <ChevronRight className="h-3.5 w-3.5 opacity-70" />
-              </button>
-              <button
-                onClick={lockAdmin}
-                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-white/10 bg-black/10 px-3.5 text-xs font-semibold text-white/75 transition-all hover:border-white/25 hover:bg-white/10 hover:text-white focus:outline-none focus:ring-2 focus:ring-white/40"
-                title="Verrouiller la session administrateur"
-              >
-                <Lock className="h-3.5 w-3.5" />
-                <span>Verrouiller</span>
               </button>
             </div>
           </div>

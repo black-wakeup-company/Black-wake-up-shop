@@ -92,9 +92,9 @@ ${
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-950/70 backdrop-blur-md overflow-y-auto">
+    <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center p-2 sm:p-4 bg-slate-950/70 backdrop-blur-md overflow-y-auto overscroll-contain">
       <div
-        className={`relative w-full bg-white rounded-3xl shadow-2xl overflow-hidden border border-white/70 my-4 sm:my-8 transition-all ${
+        className={`relative flex w-full max-h-[calc(100dvh-1rem)] flex-col bg-white rounded-3xl shadow-2xl overflow-hidden border border-white/70 my-0 sm:my-4 transition-all ${
           printFormat === 'facture' ? 'max-w-3xl' : 'max-w-md'
         }`}
       >
@@ -154,7 +154,7 @@ ${
         </div>
 
         {/* Printable View Container with dynamic scroll for review */}
-        <div className="p-3 sm:p-6 bg-slate-100/70 max-h-[70vh] overflow-y-auto flex justify-center">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 sm:p-6 bg-slate-100/70 flex justify-center">
           {/* ========================================================================= */}
           {/* FORMAT 1: TICKET DE CAISSE THERMIQUE 80mm */}
           {/* ========================================================================= */}
@@ -325,7 +325,7 @@ ${
             /* ========================================================================= */
             <div
               id="printable-document"
-              className="format-facture w-full bg-white border border-slate-300 p-6 sm:p-8 shadow-sm text-slate-900 text-xs rounded-sm space-y-6"
+              className="format-facture w-full min-w-0 bg-white border border-slate-300 p-4 sm:p-8 shadow-sm text-slate-900 text-xs rounded-sm space-y-4 sm:space-y-6"
             >
               {/* Header: Company & Invoice Info */}
               <div className="flex flex-col sm:flex-row justify-between items-start gap-4 pb-4 border-b-2 border-slate-900 print-avoid-break">
@@ -356,7 +356,7 @@ ${
                 </div>
 
                 {/* Invoice Meta Box */}
-                <div className="sm:text-right bg-slate-50 p-4 rounded-xl border border-slate-200 min-w-[240px]">
+                <div className="w-full sm:w-auto sm:min-w-[240px] sm:text-right bg-slate-50 p-4 rounded-xl border border-slate-200">
                   <span className="inline-block px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-slate-900 text-white mb-2">
                     Facture Commerciale
                   </span>
@@ -402,7 +402,7 @@ ${
               </div>
 
               {/* Line items full table */}
-              <div className="overflow-x-auto">
+              <div className="invoice-items-table hidden sm:block overflow-x-auto">
                 <table className="w-full text-left border-collapse border border-slate-200">
                   <thead>
                     <tr className="bg-slate-900 text-white text-[11px] uppercase tracking-wider">
@@ -451,6 +451,26 @@ ${
                     })}
                   </tbody>
                 </table>
+              </div>
+              <div className="invoice-items-mobile sm:hidden space-y-2">
+                {sale.items.map((item, idx) => (
+                  <div key={idx} className="rounded-lg border border-slate-200 bg-white p-3 print-avoid-break">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-slate-900 break-words">{idx + 1}. {item.productName}</p>
+                        <p className="mt-1 text-[10px] font-mono text-slate-500">Réf. {item.sku || '—'}</p>
+                      </div>
+                      <p className="shrink-0 text-xs font-bold text-slate-900">{formatMoney(item.total)}</p>
+                    </div>
+                    <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2 text-[10px] text-slate-600">
+                      <span>{item.quantity} × {formatMoney(item.unitPrice)}</span>
+                      <span className="font-mono">{(item.total / currentRate).toFixed(2)} USD</span>
+                    </div>
+                    {item.discountPercentage > 0 && (
+                      <p className="mt-1 text-[10px] font-semibold text-emerald-700">Remise : {item.discountPercentage}%</p>
+                    )}
+                  </div>
+                ))}
               </div>
 
               {/* Totals & Signature layout */}

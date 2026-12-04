@@ -224,7 +224,7 @@ export const PosView: React.FC = () => {
   };
 
   return (
-    <div className="bp-view max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+    <div className="bp-view mx-auto w-full min-w-0 max-w-7xl overflow-x-clip px-3 py-4 sm:px-6 sm:py-6 lg:px-8">
       {/* 2-Column Split: Product Catalog (Left) + Cart & Checkout (Right) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* LEFT COLUMN: Catalog & Fast Search */}
@@ -794,8 +794,8 @@ export const PosView: React.FC = () => {
 
       {/* CHECKOUT MODAL */}
       {isCheckoutOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/65 backdrop-blur-md">
-          <div className="relative w-full max-w-lg bg-white rounded-3xl shadow-2xl overflow-hidden border border-white/70">
+        <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center overflow-y-auto overscroll-contain p-3 sm:p-4 bg-slate-950/65 backdrop-blur-md">
+          <div className="relative w-full max-w-lg max-h-[calc(100dvh-1.5rem)] overflow-y-auto overscroll-contain bg-white rounded-3xl shadow-2xl border border-white/70">
             {/* Modal Header */}
             <div className="flex items-center justify-between px-6 py-5 border-b border-slate-100 bg-gradient-to-r from-emerald-50/80 to-white">
               <div>
@@ -1078,8 +1078,8 @@ export const PosView: React.FC = () => {
 
       {/* QUICK ADD CUSTOMER MODAL */}
       {isNewCustomerModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
-          <div className="relative w-full max-w-sm bg-white rounded-2xl shadow-2xl p-6 border border-slate-200 space-y-4">
+        <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center overflow-y-auto overscroll-contain p-3 sm:p-4 bg-slate-900/60 backdrop-blur-sm">
+          <div className="relative w-full max-w-sm max-h-[calc(100dvh-1.5rem)] overflow-y-auto overscroll-contain bg-white rounded-2xl shadow-2xl p-4 sm:p-6 border border-slate-200 space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <h3 className="font-bold text-sm text-slate-900">Nouveau Client</h3>
               <button
