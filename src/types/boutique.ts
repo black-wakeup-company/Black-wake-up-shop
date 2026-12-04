@@ -4,7 +4,7 @@ export interface Product {
   sku: string;
   barcode: string;
   category: string;
-  purchasePrice: number; // Stored in FC
+  purchasePrice: number; // Stored in FC; represents the current weighted average purchase cost
   salePrice: number; // Stored in FC
   currencyInput?: 'FC' | 'USD';
   stockQuantity: number;
@@ -116,6 +116,143 @@ export interface Cashier {
 }
 
 export type WorkspaceMode = 'caisse' | 'admin';
+
+/** Supplier and procurement domain types. Monetary source amounts retain their original currency. */
+export type TransactionCurrency = 'FC' | 'USD';
+export type SupplierPaymentMethod = Exclude<PaymentMethod, 'credit'>;
+
+export interface Supplier {
+  id: string;
+  name: string;
+  phone: string;
+  email?: string;
+  address?: string;
+  contactPerson?: string;
+  taxOrBusinessId?: string;
+  notes?: string;
+  active: boolean;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface PurchaseOrderItem {
+  productId: string;
+  productName: string; // Snapshot at order time
+  sku: string; // Snapshot at order time
+  unit: string;
+  orderedQuantity: number;
+  receivedQuantity: number;
+  unitCost: number; // In the purchase order currency
+  lineTotal: number; // In the purchase order currency
+}
+
+export type PurchaseOrderStatus =
+  | 'draft'
+  | 'ordered'
+  | 'partially_received'
+  | 'received'
+  | 'cancelled';
+
+export interface PurchaseOrder {
+  id: string;
+  supplierId: string;
+  supplierName: string; // Snapshot for historical reports
+  orderDate: string;
+  expectedDate?: string;
+  status: PurchaseOrderStatus;
+  currency: TransactionCurrency;
+  exchangeRateUsed: number; // FC per 1 USD, captured when the order is confirmed
+  items: PurchaseOrderItem[];
+  subtotal: number; // In order currency
+  total: number; // In order currency
+  notes?: string;
+  createdAt: string;
+  createdBy: string;
+}
+
+export interface PurchaseReceiptItem {
+  productId: string;
+  productName: string;
+  sku: string;
+  quantityReceived: number; // Actual quantity received in this receipt
+  unitCost: number; // Original order currency
+  unitCostFC: number; // Converted using the order's saved exchange rate
+  lineTotalFC: number;
+}
+
+export interface PurchaseReceipt {
+  id: string;
+  purchaseOrderId: string;
+  supplierId: string;
+  receivedAt: string;
+  currency: TransactionCurrency;
+  exchangeRateUsed: number;
+  items: PurchaseReceiptItem[];
+  notes?: string;
+  receivedBy: string;
+  idempotencyKey: string; // Prevents the same receipt from being applied twice
+}
+
+export interface SupplierTransactionAllocation {
+  purchaseOrderId: string;
+  amount: number; // Allocated amount in FC
+}
+
+export interface SupplierPayment {
+  id: string;
+  supplierId: string;
+  date: string;
+  type: 'advance' | 'payment';
+  amount: number; // Original amount in currency
+  currency: TransactionCurrency;
+  exchangeRateUsed: number;
+  amountFC: number; // Historical FC equivalent
+  paymentMethod: SupplierPaymentMethod;
+  allocations: SupplierTransactionAllocation[]; // Empty means the amount remains supplier credit
+  reference?: string;
+  notes?: string;
+  createdBy: string;
+}
+
+export interface SupplierRefund {
+  id: string;
+  supplierId: string;
+  date: string;
+  amount: number; // Original amount in currency
+  currency: TransactionCurrency;
+  exchangeRateUsed: number;
+  amountFC: number; // Historical FC equivalent
+  paymentMethod: SupplierPaymentMethod;
+  allocations: SupplierTransactionAllocation[]; // Identifies the order(s) or advance being refunded
+  relatedPaymentId?: string;
+  reference?: string;
+  reason?: string;
+  notes?: string;
+  receivedBy: string;
+}
+
+export type SupplierLedgerEntryType =
+  | 'goods_received'
+  | 'payment'
+  | 'supplier_refund'
+  | 'credit_allocation'
+  | 'reversal';
+
+export interface SupplierLedgerEntry {
+  id: string;
+  supplierId: string;
+  purchaseOrderId?: string; // Omitted for unallocated supplier credit
+  type: SupplierLedgerEntryType;
+  sourceId: string; // ID of the receipt, payment, refund, or reversed entry
+  date: string;
+  currency: TransactionCurrency;
+  amount: number; // Original currency amount
+  exchangeRateUsed: number;
+  amountFC: number;
+  balanceDeltaFC: number; // Positive: boutique owes supplier more; negative: supplier credit/payment reduces it
+  description?: string;
+  createdBy: string;
+}
 
 export interface BoutiqueSettings {
   boutiqueName: string;
