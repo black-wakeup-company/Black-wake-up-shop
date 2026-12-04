@@ -113,8 +113,11 @@ interface BoutiqueContextType {
   addExpense: (expense: Omit<Expense, 'id'>) => void;
   deleteExpense: (id: string) => void;
 
-  // Suppliers and procurement records (operations are added in subsequent steps)
+  // Suppliers and procurement
   suppliers: Supplier[];
+  addSupplier: (supplier: Omit<Supplier, 'id' | 'createdAt' | 'updatedAt'>) => Supplier | null;
+  updateSupplier: (id: string, fields: Partial<Supplier>) => void;
+  archiveSupplier: (id: string) => void;
   purchaseOrders: PurchaseOrder[];
   purchaseReceipts: PurchaseReceipt[];
   supplierPayments: SupplierPayment[];
@@ -664,6 +667,79 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
       `Stock ajusté pour ${prod?.name}: ${delta > 0 ? '+' : ''}${delta} ${reason ? `(${reason})` : ''}`,
       'success'
     );
+  };
+
+  // Supplier directory
+  const addSupplier = (supplierData: Omit<Supplier, 'id' | 'createdAt' | 'updatedAt'>): Supplier | null => {
+    const cleanName = supplierData.name.trim();
+    if (!cleanName) {
+      showToast('Le nom du fournisseur est obligatoire.', 'warning');
+      return null;
+    }
+    if (suppliers.some((supplier) => supplier.name.trim().toLocaleLowerCase() === cleanName.toLocaleLowerCase())) {
+      showToast('Un fournisseur portant ce nom existe déjà.', 'warning');
+      return null;
+    }
+    const now = new Date().toISOString();
+    const id = typeof crypto !== 'undefined' && 'randomUUID' in crypto
+      ? crypto.randomUUID()
+      : `sup-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const newSupplier: Supplier = {
+      ...supplierData,
+      id,
+      name: cleanName,
+      phone: supplierData.phone.trim(),
+      email: supplierData.email?.trim() || undefined,
+      address: supplierData.address?.trim() || undefined,
+      contactPerson: supplierData.contactPerson?.trim() || undefined,
+      taxOrBusinessId: supplierData.taxOrBusinessId?.trim() || undefined,
+      notes: supplierData.notes?.trim() || undefined,
+      createdAt: now,
+      updatedAt: now
+    };
+    setSuppliers((prev) => [newSupplier, ...prev]);
+    showToast(`Fournisseur « ${newSupplier.name} » ajouté.`, 'success');
+    return newSupplier;
+  };
+
+  const updateSupplier = (id: string, fields: Partial<Supplier>) => {
+    const current = suppliers.find((supplier) => supplier.id === id);
+    if (!current) {
+      showToast('Fournisseur introuvable.', 'error');
+      return;
+    }
+    const nextName = fields.name?.trim();
+    if (nextName && suppliers.some((supplier) => supplier.id !== id && supplier.name.trim().toLocaleLowerCase() === nextName.toLocaleLowerCase())) {
+      showToast('Un autre fournisseur porte déjà ce nom.', 'warning');
+      return;
+    }
+    setSuppliers((prev) => prev.map((supplier) => supplier.id === id ? {
+      ...supplier,
+      ...fields,
+      name: nextName || supplier.name,
+      phone: fields.phone !== undefined ? fields.phone.trim() : supplier.phone,
+      email: fields.email !== undefined ? fields.email.trim() || undefined : supplier.email,
+      address: fields.address !== undefined ? fields.address.trim() || undefined : supplier.address,
+      contactPerson: fields.contactPerson !== undefined ? fields.contactPerson.trim() || undefined : supplier.contactPerson,
+      taxOrBusinessId: fields.taxOrBusinessId !== undefined ? fields.taxOrBusinessId.trim() || undefined : supplier.taxOrBusinessId,
+      notes: fields.notes !== undefined ? fields.notes.trim() || undefined : supplier.notes,
+      id: supplier.id,
+      createdAt: supplier.createdAt,
+      updatedAt: new Date().toISOString()
+    } : supplier));
+    showToast('Fiche fournisseur mise à jour.', 'success');
+  };
+
+  const archiveSupplier = (id: string) => {
+    const supplier = suppliers.find((item) => item.id === id);
+    if (!supplier) return;
+    if (purchaseOrders.some((order) => order.supplierId === id && order.status !== 'cancelled')) {
+      setSuppliers((prev) => prev.map((item) => item.id === id ? { ...item, active: false, updatedAt: new Date().toISOString() } : item));
+      showToast('Fournisseur archivé. Son historique est conservé.', 'success');
+      return;
+    }
+    setSuppliers((prev) => prev.map((item) => item.id === id ? { ...item, active: false, updatedAt: new Date().toISOString() } : item));
+    showToast('Fournisseur archivé. Son historique est conservé.', 'success');
   };
 
   // Cart Actions
@@ -1227,6 +1303,9 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
         addExpense,
         deleteExpense,
         suppliers,
+        addSupplier,
+        updateSupplier,
+        archiveSupplier,
         purchaseOrders,
         purchaseReceipts,
         supplierPayments,
