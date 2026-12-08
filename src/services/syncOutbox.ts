@@ -13,11 +13,19 @@ export interface PendingSyncMutation {
   createdAt: string;
   attempts: number;
   lastError?: string;
+  nextAttemptAt?: string;
 }
 
 const DATABASE_NAME = 'boutiquepro-sync';
 const DATABASE_VERSION = 1;
 const STORE_NAME = 'outbox';
+const RETRY_BASE_DELAY_MS = 2_000;
+const RETRY_MAX_DELAY_MS = 15 * 60 * 1_000;
+
+export const getSyncRetryDelayMs = (attempt: number): number => {
+  if (!Number.isInteger(attempt) || attempt < 1) throw new Error('Numéro de tentative invalide.');
+  return Math.min(RETRY_BASE_DELAY_MS * (2 ** Math.min(attempt - 1, 20)), RETRY_MAX_DELAY_MS);
+};
 
 let databasePromise: Promise<IDBDatabase> | undefined;
 
@@ -161,6 +169,7 @@ export const syncOutbox = {
         if (item && item.storeId === storeId) {
           item.attempts += 1;
           item.lastError = error instanceof Error ? error.message : String(error);
+          item.nextAttemptAt = new Date(Date.now() + getSyncRetryDelayMs(item.attempts)).toISOString();
           store.put(item);
         }
       };
