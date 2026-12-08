@@ -25,6 +25,7 @@ import { BarcodeScannerModal } from './BarcodeScannerModal';
 
 export const PosView: React.FC = () => {
   const {
+    saleRecoveryReady,
     products,
     cart,
     addToCart,
@@ -1074,10 +1075,10 @@ export const PosView: React.FC = () => {
               <button
                 type="button"
                 onClick={handleConfirmSale}
-                disabled={isSaleSubmitting}
+                disabled={isSaleSubmitting || !saleRecoveryReady}
                 className="px-6 py-2.5 disabled:opacity-60 disabled:cursor-not-allowed text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-500 rounded-lg shadow-sm transition-colors flex items-center gap-2"
               >
-                <span>{isSaleSubmitting ? 'Enregistrement sécurisé...' : "Valider l'encaissement"}</span>
+                <span>{isSaleSubmitting ? 'Enregistrement sécurisé...' : !saleRecoveryReady ? 'Restauration des ventes...' : "Valider l'encaissement"}</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
             </div>
