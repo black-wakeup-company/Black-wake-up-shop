@@ -1222,6 +1222,10 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
         localStorage.setItem(storageKey('PRODUCTS'), JSON.stringify(nextProducts));
         localStorage.setItem(storageKey('CUSTOMERS'), JSON.stringify(nextCustomers));
         localStorage.setItem(storageKey('SALES'), JSON.stringify(nextSales));
+        // Cleanup is best-effort: a leftover journal is safe to replay on next startup.
+        await syncOutbox.completeSaleCommit(storeId, syncId).catch((cleanupError) => {
+          console.warn('Sale journal cleanup deferred to next recovery', cleanupError);
+        });
       } catch (error) {
         console.error('Sale durable commit failed', error);
         showToast('Impossible de sécuriser la vente localement. Le panier est conservé.', 'error');
