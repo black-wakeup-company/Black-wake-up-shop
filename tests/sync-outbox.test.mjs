@@ -218,3 +218,42 @@ test('enqueueBatch rolls back the entire batch when one idempotency key conflict
   const pending = await syncOutbox.listPending(storeId);
   assert.deepEqual(pending.map(item => item.id), [existing.id]);
 });
+
+test('validates three-way merge base snapshots only for matching update documents', async () => {
+  const item = mutation({
+    id: 'product-update-with-base',
+    operation: 'update',
+    expectedRevision: 1,
+    payload: { id: 'product-001', name: 'Nom local' },
+    basePayload: { id: 'product-001', name: 'Nom initial', revision: 1 }
+  });
+  await syncOutbox.enqueue(item);
+  assert.deepEqual(await syncOutbox.listPending(item.storeId), [item]);
+
+  await assert.rejects(syncOutbox.enqueue(mutation({
+    operation: 'create',
+    basePayload: { id: 'product-001', name: 'Nom initial' }
+  })), /ne s’applique qu’aux modifications/);
+
+  await assert.rejects(syncOutbox.enqueue(mutation({
+    operation: 'update',
+    expectedRevision: 1,
+    basePayload: { id: 'another-product', name: 'Nom initial' }
+  })), /ne correspond pas au document ciblé/);
+});
+
+test('idempotency treats different three-way merge base snapshots as different intents', async () => {
+  const item = mutation({
+    id: 'product-update-base-idempotency',
+    operation: 'update',
+    expectedRevision: 4,
+    payload: { id: 'product-001', name: 'Nom modifié' },
+    basePayload: { id: 'product-001', name: 'Nom avant', revision: 4 }
+  });
+  await syncOutbox.enqueue(item);
+  await assert.rejects(syncOutbox.enqueue({
+    ...item,
+    basePayload: { id: 'product-001', name: 'Autre état initial', revision: 4 }
+  }), /clé d’idempotence/);
+  assert.deepEqual(await syncOutbox.listPending(item.storeId), [item]);
+});
