@@ -52,6 +52,7 @@ export const PosView: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
+  const [isSaleSubmitting, setIsSaleSubmitting] = useState(false);
   const [isMobileCartOpen, setIsMobileCartOpen] = useState(false);
   const [isCameraScannerOpen, setIsCameraScannerOpen] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('especes');
@@ -174,7 +175,8 @@ export const PosView: React.FC = () => {
     }
   }, [cashAmountGiven, totalNet, totalNetUSD, paidCurrency, changeCurrency, exchangeRateUSD]);
 
-  const handleConfirmSale = () => {
+  const handleConfirmSale = async () => {
+    if (isSaleSubmitting) return;
     const amountVal = parseFloat(cashAmountGiven) || 0;
     const requiredToPay = paidCurrency === 'USD' ? totalNetUSD : totalNet;
 
@@ -191,20 +193,25 @@ export const PosView: React.FC = () => {
       return;
     }
 
-    const sale = completeSale({
-      paymentMethod,
-      paidInCurrency: paidCurrency,
-      exchangeRateUsed: exchangeRateUSD,
-      amountReceived: paymentMethod === 'credit' ? 0 : amountVal,
-      changeGiven: cashChange,
-      changeCurrency,
-      notes: saleNote
-    });
+    setIsSaleSubmitting(true);
+    try {
+      const sale = await completeSale({
+        paymentMethod,
+        paidInCurrency: paidCurrency,
+        exchangeRateUsed: exchangeRateUSD,
+        amountReceived: paymentMethod === 'credit' ? 0 : amountVal,
+        changeGiven: cashChange,
+        changeCurrency,
+        notes: saleNote
+      });
 
-    if (sale) {
-      setIsCheckoutOpen(false);
-      setSaleNote('');
-      setCashAmountGiven('');
+      if (sale) {
+        setIsCheckoutOpen(false);
+        setSaleNote('');
+        setCashAmountGiven('');
+      }
+    } finally {
+      setIsSaleSubmitting(false);
     }
   };
 
