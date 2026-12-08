@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getScopedStorageKey } from '../src/utils/tenantStorage.ts';
+import { getScopedStorageKey, getTenantStoragePrefix, isTenantStorageKey } from '../src/utils/tenantStorage.ts';
 
 const storageCategories = [
   ['WORKSPACE_MODE', 'boutiquepro_workspace_mode_v2'],
@@ -10,6 +10,13 @@ const storageCategories = [
   ['CUSTOMERS', 'boutiquepro_customers_v2'],
   ['SALES', 'boutiquepro_sales_v2'],
   ['EXPENSES', 'boutiquepro_expenses_v2'],
+  ['SUPPLIERS', 'boutiquepro_suppliers_v1'],
+  ['PURCHASE_ORDERS', 'boutiquepro_purchase_orders_v1'],
+  ['PURCHASE_RECEIPTS', 'boutiquepro_purchase_receipts_v1'],
+  ['SUPPLIER_PAYMENTS', 'boutiquepro_supplier_payments_v1'],
+  ['SUPPLIER_REFUNDS', 'boutiquepro_supplier_refunds_v1'],
+  ['SUPPLIER_LEDGER', 'boutiquepro_supplier_ledger_v1'],
+  ['ADMIN_PIN_VERIFIER', 'boutiquepro_admin_pin_verifier_v1'],
   ['SETTINGS', 'boutiquepro_settings_v2'],
   ['CASH_SESSION', 'boutiquepro_cash_session_v2']
 ];
@@ -47,4 +54,18 @@ test('all tenant data categories use distinct storage keys', () => {
     getScopedStorageKey(category, 'owner-alpha', legacyKey)
   );
   assert.equal(new Set(tenantKeys).size, storageCategories.length);
+});
+
+test('tenant namespace validation rejects empty or path-like store identifiers', () => {
+  assert.throws(() => getTenantStoragePrefix(''), /invalide/);
+  assert.throws(() => getTenantStoragePrefix('   '), /invalide/);
+  assert.throws(() => getTenantStoragePrefix('alpha/beta'), /invalide/);
+});
+
+test('tenant key membership uses an exact namespace boundary', () => {
+  const alphaKey = getScopedStorageKey('PRODUCTS', 'owner-alpha');
+  const betaKey = getScopedStorageKey('PRODUCTS', 'owner-alpha-2');
+  assert.equal(isTenantStorageKey(alphaKey, 'owner-alpha'), true);
+  assert.equal(isTenantStorageKey(betaKey, 'owner-alpha'), false);
+  assert.equal(isTenantStorageKey('boutiquepro:store:owner-alpha-2:products:v1', 'owner-alpha'), false);
 });
