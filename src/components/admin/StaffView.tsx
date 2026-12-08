@@ -18,25 +18,24 @@ export const StaffView: React.FC = () => {
     addCashier,
     updateCashier,
     deleteCashier,
-    settings,
-    updateSettings,
+    setAdminPin,
     showToast
   } = useBoutique();
 
   const [isAddEditOpen, setIsAddEditOpen] = useState(false);
   const [editingCashier, setEditingCashier] = useState<Cashier | null>(null);
   const [formName, setFormName] = useState('');
-  const [formPin, setFormPin] = useState('0000');
+  const [formPin, setFormPin] = useState('');
   const [formRole, setFormRole] = useState<'admin' | 'caissier'>('caissier');
 
   // Change master PIN state
-  const [masterPin, setMasterPin] = useState(settings.adminPin || '1234');
+  const [masterPin, setMasterPin] = useState('');
   const [isChangingMasterPin, setIsChangingMasterPin] = useState(false);
 
   const openAdd = () => {
     setEditingCashier(null);
     setFormName('');
-    setFormPin('0000');
+    setFormPin('');
     setFormRole('caissier');
     setIsAddEditOpen(true);
   };
@@ -44,7 +43,7 @@ export const StaffView: React.FC = () => {
   const openEdit = (c: Cashier) => {
     setEditingCashier(c);
     setFormName(c.name);
-    setFormPin(c.pin);
+    setFormPin('');
     setFormRole(c.role);
     setIsAddEditOpen(true);
   };
@@ -78,15 +77,19 @@ export const StaffView: React.FC = () => {
     setIsAddEditOpen(false);
   };
 
-  const handleSaveMasterPin = (e: React.FormEvent) => {
+  const handleSaveMasterPin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (masterPin.length < 4) {
-      showToast('Le code PIN doit comporter au moins 4 chiffres', 'warning');
+    if (!/^\\d{4}$/.test(masterPin)) {
+      showToast('Le PIN administrateur doit contenir exactement 4 chiffres', 'warning');
       return;
     }
-    updateSettings({ adminPin: masterPin.trim() });
-    setIsChangingMasterPin(false);
-    showToast('Code PIN Administrateur principal mis à jour', 'success');
+    try {
+      await setAdminPin(masterPin);
+      setMasterPin('');
+      setIsChangingMasterPin(false);
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Impossible de mettre à jour le PIN administrateur', 'error');
+    }
   };
 
   return (
@@ -109,10 +112,12 @@ export const StaffView: React.FC = () => {
           {isChangingMasterPin ? (
             <form onSubmit={handleSaveMasterPin} className="flex items-center gap-2">
               <input
-                type="text"
-                maxLength={6}
+                type="password"
+                inputMode="numeric"
+                autoComplete="new-password"
+                maxLength={4}
                 value={masterPin}
-                onChange={(e) => setMasterPin(e.target.value.replace(/\D/g, ''))}
+                onChange={(e) => setMasterPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
                 className="w-24 text-center font-mono font-bold text-sm px-3 py-1.5 bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-slate-900"
               />
               <button
@@ -211,7 +216,7 @@ export const StaffView: React.FC = () => {
                 </td>
 
                 <td className="py-3 px-4 font-mono text-slate-600">
-                  •••• ({c.pin})
+                  ••••
                 </td>
 
                 <td className="py-3 px-4">
@@ -288,12 +293,14 @@ export const StaffView: React.FC = () => {
                   Code PIN personnel (4 chiffres)
                 </label>
                 <input
-                  type="text"
+                  type="password"
+                  inputMode="numeric"
+                  autoComplete="new-password"
                   maxLength={4}
                   required
                   placeholder="Saisir 4 chiffres"
                   value={formPin}
-                  onChange={(e) => setFormPin(e.target.value.replace(/\D/g, ''))}
+                  onChange={(e) => setFormPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
                   className="w-full text-xs font-mono font-bold px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-slate-900"
                 />
               </div>
@@ -322,7 +329,8 @@ export const StaffView: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-1.5 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-lg"
+                  disabled={!formName.trim() || !/^\\d{4}$/.test(formPin)}
+                  className="px-4 py-1.5 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-lg disabled:opacity-50"
                 >
                   Enregistrer
                 </button>
