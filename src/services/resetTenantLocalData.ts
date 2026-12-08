@@ -5,6 +5,8 @@
  * project configuration, or any other tenant's browser data.
  * Call only after the owner has explicitly confirmed a reset.
  */
+import { getTenantStoragePrefix } from '../utils/tenantStorage';
+
 const SYNC_DATABASE = 'boutiquepro-sync';
 const OUTBOX_STORE = 'outbox';
 
@@ -14,7 +16,7 @@ export interface TenantLocalResetResult {
 }
 
 const removeTenantLocalStorage = (storeId: string): number => {
-  const prefix = `boutiquepro:store:${storeId}:`;
+  const prefix = getTenantStoragePrefix(storeId);
   const keys: string[] = [];
 
   for (let index = 0; index < localStorage.length; index += 1) {
@@ -74,9 +76,8 @@ const removeTenantOutboxItems = async (storeId: string): Promise<number> => {
  * store ID. It does not delete the remote Firestore store or owner account.
  */
 export const resetTenantLocalData = async (storeId: string): Promise<TenantLocalResetResult> => {
-  if (!storeId.trim() || storeId.includes('/')) {
-    throw new Error('Identifiant de boutique invalide.');
-  }
+  // Prefix validation is shared with every other tenant-scoped storage key.
+  getTenantStoragePrefix(storeId);
 
   const pendingSyncItemsRemoved = await removeTenantOutboxItems(storeId);
   const localStorageKeysRemoved = removeTenantLocalStorage(storeId);
