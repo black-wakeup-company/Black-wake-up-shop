@@ -115,3 +115,21 @@ test('rejects invalid quantities, rates, dates and idempotency identifiers', () 
   assert.throws(() => planPurchaseReceipt(input({ receivedAt: 'invalid' })), /Date de réception/);
   assert.throws(() => planPurchaseReceipt(input({ idempotencyKey: 'bad/key' })), /clé d’idempotence/);
 });
+
+test('accepts a legitimate zero-cost receipt without creating supplier debt', () => {
+  const freeOrder = order({
+    currency: 'FC',
+    items: [{ ...order().items[0], unitCost: 0, lineTotal: 0 }]
+  });
+  const freeProduct = product({ stockQuantity: 0, purchasePrice: 0 });
+  const plan = planPurchaseReceipt(input({
+    order: freeOrder,
+    products: [freeProduct],
+    quantities: { 'product-1': 2 }
+  }));
+  assert.equal(plan.products[0].stockQuantity, 2);
+  assert.equal(plan.products[0].purchasePrice, 0);
+  assert.equal(plan.totalFC, 0);
+  assert.equal(plan.ledgerEntry.balanceDeltaFC, 0);
+  assert.equal(plan.receipt.items[0].quantityReceived, 2);
+});
