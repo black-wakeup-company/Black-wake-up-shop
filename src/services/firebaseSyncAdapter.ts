@@ -87,7 +87,7 @@ const validatePayload = (
  *
  * Updates/deletes remain deliberately disabled until the outbox carries an
  * expected revision and the conflict policy is covered by tests.
- * This adapter is not connected to the UI or sync coordinator.
+ * The coordinator invokes this adapter after identity and role checks.
  */
 export const createFirebaseSyncAdapter = (database: Firestore = db): SyncAdapter => ({
   async apply(mutation, actor) {
