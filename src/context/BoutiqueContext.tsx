@@ -707,11 +707,26 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
       secureFields.pinVerifier = await createAdminPinVerifier(pin.trim());
     }
 
+    const existingCashier = cashiers.find((cashier) => cashier.id === id);
+    if (!existingCashier) throw new Error('Compte caissier introuvable.');
+
+    const demotingLastAdmin = existingCashier.active
+      && existingCashier.role === 'admin'
+      && cashierFields.role === 'caissier'
+      && cashiers.filter((cashier) => cashier.active && cashier.role === 'admin').length <= 1;
+    if (demotingLastAdmin) {
+      throw new Error('Impossible de retirer le rôle du dernier administrateur actif.');
+    }
+
     setCashiers((prev) => prev.map((cashier) =>
       cashier.id === id ? { ...cashier, ...secureFields } : cashier
     ));
     if (activeCashier.id === id) {
       setActiveCashierState((prev) => ({ ...prev, ...secureFields }));
+      if (existingCashier.role === 'admin' && cashierFields.role === 'caissier') {
+        setIsAdminUnlocked(false);
+        setWorkspaceModeState('caisse');
+      }
     }
     showToast('Fiche caissier mise à jour', 'info');
   };
@@ -721,10 +736,23 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
       showToast('Impossible de supprimer le dernier utilisateur', 'warning');
       return;
     }
-    setCashiers((prev) => prev.filter((c) => c.id !== id));
+    const target = cashiers.find((cashier) => cashier.id === id);
+    if (!target) return;
+    if (
+      target.active
+      && target.role === 'admin'
+      && cashiers.filter((cashier) => cashier.active && cashier.role === 'admin').length <= 1
+    ) {
+      showToast('Impossible de supprimer le dernier administrateur actif.', 'warning');
+      return;
+    }
+
+    const remaining = cashiers.filter((cashier) => cashier.id !== id);
+    setCashiers(remaining);
     if (activeCashier.id === id) {
-      const remaining = cashiers.filter((c) => c.id !== id);
       setActiveCashierState(remaining[0]);
+      setIsAdminUnlocked(false);
+      setWorkspaceModeState('caisse');
     }
     showToast('Caissier supprimé', 'info');
   };
