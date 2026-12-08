@@ -98,8 +98,10 @@ export const createSyncCoordinator = (
     if (!actor) throw new Error('Aucun utilisateur connecté.');
     validateActor(actor, storeId);
 
-    const pending = await outbox.listPending(storeId);
-    const result: SyncResult = { processed: 0, acknowledged: 0, failed: 0, skipped: 0 };
+    const queued = await outbox.listPending(storeId);
+    const now = Date.now();
+    const pending = queued.filter(mutation => !mutation.nextAttemptAt || Date.parse(mutation.nextAttemptAt) <= now);
+    const result: SyncResult = { processed: 0, acknowledged: 0, failed: 0, skipped: queued.length - pending.length };
 
     for (const mutation of pending) {
       result.processed += 1;
