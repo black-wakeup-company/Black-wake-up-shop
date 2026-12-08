@@ -29,6 +29,7 @@ export type ManagementCapability =
   | 'customers:manage'
   | 'customer-debt:settle'
   | 'sales:refund'
+  | 'sales:discount'
   | 'expenses:manage'
   | 'settings:manage'
   | 'security:manage'
