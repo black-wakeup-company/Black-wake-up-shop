@@ -56,7 +56,7 @@ test('persists a permanent conflict as blocked and retains its diagnostic', asyn
 
 test('lists blocked conflicts by boutique and only discards an explicitly blocked local intent', async () => {
   const blocked = mutation({ id: 'blocked-conflict', blocked: true, lastError: 'Conflit de révision' });
-  const ordinary = mutation({ id: 'ordinary-pending' });
+  const ordinary = mutation({ id: 'ordinary-pending', storeId: blocked.storeId });
   const otherStore = mutation({ id: 'other-store-blocked', blocked: true });
   await syncOutbox.enqueue(blocked);
   await syncOutbox.enqueue(ordinary);
