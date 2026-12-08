@@ -10,6 +10,8 @@ export interface PendingSyncMutation {
   operation: SyncOperation;
   documentId: string;
   payload?: Record<string, unknown>;
+  /** Required for version-checked updates; legacy remote documents start at revision 0. */
+  expectedRevision?: number;
   createdAt: string;
   attempts: number;
   lastError?: string;
@@ -88,6 +90,13 @@ const validateMutation = (mutation: PendingSyncMutation): void => {
   if (Number.isNaN(Date.parse(mutation.createdAt))) {
     throw new Error('Date de création de la tâche invalide.');
   }
+  if (mutation.operation === 'update'
+    && (!Number.isInteger(mutation.expectedRevision) || (mutation.expectedRevision as number) < 0)) {
+    throw new Error('Révision attendue invalide pour cette modification.');
+  }
+  if (mutation.operation !== 'update' && mutation.expectedRevision !== undefined) {
+    throw new Error('Une révision attendue ne s’applique qu’aux modifications.');
+  }
   if (mutation.nextAttemptAt !== undefined && !Number.isFinite(Date.parse(mutation.nextAttemptAt))) {
     throw new Error('Date de nouvelle tentative invalide.');
   }
@@ -121,6 +130,7 @@ const hasSameIntent = (previous: PendingSyncMutation, mutation: PendingSyncMutat
   && previous.entity === mutation.entity
   && previous.operation === mutation.operation
   && previous.documentId === mutation.documentId
+  && previous.expectedRevision === mutation.expectedRevision
   && JSON.stringify(previous.payload ?? null) === JSON.stringify(mutation.payload ?? null);
 
 const persistBatch = async (mutations: PendingSyncMutation[]): Promise<void> => {
