@@ -57,6 +57,7 @@ test('sensitive capabilities remain denied to a cashier-only session', () => {
     'customers:manage',
     'customer-debt:settle',
     'sales:refund',
+    'sales:discount',
     'expenses:manage',
     'settings:manage',
     'security:manage',
