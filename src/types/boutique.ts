@@ -1,3 +1,5 @@
+import type { AdminPinVerifier } from '../utils/adminPinCrypto';
+
 export interface Product {
   id: string;
   name: string;
@@ -109,7 +111,10 @@ export interface StockMovement {
 export interface Cashier {
   id: string;
   name: string;
-  pin: string;
+  /** Legacy plaintext field: read only during migration and never persisted again. */
+  pin?: string;
+  /** Salted PBKDF2 verifier used for personal cashier PIN validation. */
+  pinVerifier?: AdminPinVerifier;
   role: 'admin' | 'caissier';
   active: boolean;
   avatarColor?: string;
