@@ -257,3 +257,48 @@ test('idempotency treats different three-way merge base snapshots as different i
   }), /clé d’idempotence/);
   assert.deepEqual(await syncOutbox.listPending(item.storeId), [item]);
 });
+
+test('replaces a blocked conflict atomically with a fresh reviewed intent', async () => {
+  const blocked = mutation({
+    id: 'blocked-product-update',
+    operation: 'update',
+    expectedRevision: 1,
+    payload: { id: 'product-001', name: 'Ancien changement' },
+    basePayload: { id: 'product-001', name: 'Base', revision: 1 },
+    blocked: true,
+    lastError: 'Conflit de révision'
+  });
+  const replacement = {
+    ...blocked,
+    id: 'products-update:product-001:0000000003',
+    expectedRevision: 2,
+    payload: { id: 'product-001', name: 'Changement réconcilié', revision: 3 },
+    basePayload: { id: 'product-001', name: 'Version cloud', revision: 2 },
+    createdAt: '2026-11-10T12:05:00.000Z',
+    attempts: 0,
+    blocked: undefined,
+    lastError: undefined
+  };
+  await syncOutbox.enqueue(blocked);
+  await syncOutbox.replaceConflict(blocked.storeId, blocked.id, replacement);
+  assert.deepEqual(await syncOutbox.listPending(blocked.storeId), [replacement]);
+  assert.deepEqual(await syncOutbox.listBlocked(blocked.storeId), []);
+});
+
+test('does not discard a blocked intent when atomic replacement cannot be completed', async () => {
+  const blocked = mutation({ id: 'blocked-preserved', blocked: true, lastError: 'Conflit' });
+  const existing = mutation({ id: 'replacement-already-exists', storeId: blocked.storeId });
+  await syncOutbox.enqueue(blocked);
+  await syncOutbox.enqueue(existing);
+
+  await assert.rejects(
+    syncOutbox.replaceConflict(blocked.storeId, blocked.id, existing),
+    /clé d’idempotence existe déjà/
+  );
+  assert.deepEqual(await syncOutbox.listPending(blocked.storeId), [blocked, existing]);
+  await assert.rejects(
+    syncOutbox.replaceConflict(blocked.storeId, 'not-blocked', mutation({ storeId: blocked.storeId })),
+    /conflit local n’est plus disponible/
+  );
+  assert.deepEqual(await syncOutbox.listPending(blocked.storeId), [blocked, existing]);
+});
