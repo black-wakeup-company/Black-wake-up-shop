@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, RefreshCw, Trash2 } from 'lucide-react';
 import { useBoutique } from '../../context/BoutiqueContext';
 import { syncOutbox, type PendingSyncMutation } from '../../services/syncOutbox';
+import { readRemoteCatalogConflict, type RemoteCatalogConflictSnapshot } from '../../services/readRemoteCatalogConflict';
 
 interface SyncConflictsViewProps {
   storeId: string;
@@ -12,6 +13,8 @@ export const SyncConflictsView: React.FC<SyncConflictsViewProps> = ({ storeId })
   const [conflicts, setConflicts] = useState<PendingSyncMutation[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [comparingId, setComparingId] = useState<string | null>(null);
+  const [comparison, setComparison] = useState<{ mutationId: string; remote: RemoteCatalogConflictSnapshot } | null>(null);
 
   const refresh = useCallback(async () => {
     if (!isAdminUnlocked || !storeId) {
@@ -30,6 +33,26 @@ export const SyncConflictsView: React.FC<SyncConflictsViewProps> = ({ storeId })
   }, [isAdminUnlocked, storeId]);
 
   useEffect(() => { void refresh(); }, [refresh]);
+
+  const compare = async (item: PendingSyncMutation) => {
+    setComparingId(item.id);
+    setComparison(null);
+    try {
+      const remote = await readRemoteCatalogConflict(item);
+      setComparison({ mutationId: item.id, remote });
+    } catch (cause) {
+      showToast(cause instanceof Error ? cause.message : 'Comparaison distante impossible.', 'error');
+    } finally {
+      setComparingId(null);
+    }
+  };
+
+  const formatValue = (value: unknown): string => {
+    if (value === undefined) return '—';
+    if (value === null) return 'null';
+    if (typeof value === 'object') return JSON.stringify(value);
+    return String(value);
+  };
 
   const discard = async (item: PendingSyncMutation) => {
     const confirmed = window.confirm(
@@ -84,11 +107,33 @@ export const SyncConflictsView: React.FC<SyncConflictsViewProps> = ({ storeId })
           {item.expectedRevision !== undefined && <p className="mt-1 text-xs text-slate-500">Révision locale attendue : {item.expectedRevision}</p>}
           <p className="mt-2 text-xs text-slate-500">Détecté le {new Date(item.createdAt).toLocaleString('fr-FR')} · {item.attempts} tentative(s)</p>
         </div>
+        <div className="flex flex-wrap gap-2">
+        {(item.entity === 'products' || item.entity === 'customers') && item.operation === 'update' && <button type="button" onClick={() => void compare(item)} disabled={comparingId !== null}
+          className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-sky-200 px-3 py-2 text-xs font-bold text-sky-700 hover:bg-sky-50 disabled:opacity-50">
+          <RefreshCw className={`h-4 w-4 ${comparingId === item.id ? 'animate-spin' : ''}`} /> {comparingId === item.id ? 'Comparaison…' : 'Comparer avec le cloud'}
+        </button>}
         <button type="button" onClick={() => void discard(item)}
           className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-rose-200 px-3 py-2 text-xs font-bold text-rose-700 hover:bg-rose-50">
           <Trash2 className="h-4 w-4" /> Abandonner cette modification
         </button>
+        </div>
       </div>
+      {comparison?.mutationId === item.id && <div className="mt-4 rounded-xl border border-sky-200 bg-sky-50/60 p-3">
+        <h4 className="text-sm font-extrabold text-sky-950">Comparaison en lecture seule</h4>
+        {!comparison.remote.exists ? <p className="mt-2 text-xs text-sky-900">Le document n’existe plus dans le cloud.</p> : <>
+          <p className="mt-1 text-xs text-sky-900">Révision distante : {comparison.remote.revision}</p>
+          <div className="mt-3 overflow-x-auto"><table className="w-full min-w-[34rem] text-left text-xs">
+            <thead><tr className="border-b border-sky-200 text-sky-900"><th className="p-2">Champ</th><th className="p-2">Valeur locale en attente</th><th className="p-2">Valeur distante actuelle</th></tr></thead>
+            <tbody>{Array.from(new Set([...Object.keys(item.payload ?? {}), ...Object.keys(comparison.remote.data ?? {})])).sort().map(key => {
+              const localValue = formatValue(item.payload?.[key]);
+              const remoteValue = formatValue(comparison.remote.data?.[key]);
+              const differs = localValue !== remoteValue;
+              return <tr key={key} className={differs ? 'border-b border-sky-100 bg-amber-50' : 'border-b border-sky-100'}><th className="p-2 font-semibold text-slate-700">{key}</th><td className="max-w-xs break-all p-2 text-slate-700">{localValue}</td><td className="max-w-xs break-all p-2 text-slate-700">{remoteValue}</td></tr>;
+            })}</tbody>
+          </table></div>
+          <p className="mt-2 text-[11px] leading-5 text-sky-900">Les différences sont surlignées. Cette comparaison ne fusionne, ne réapplique et ne modifie aucune donnée.</p>
+        </>}
+      </div>}
       {item.lastError && <p className="mt-3 rounded-lg bg-amber-50 p-3 text-xs leading-5 text-amber-900">{item.lastError}</p>}
       <p className="mt-3 text-[11px] leading-5 text-slate-500">Aucune réapplication automatique n’est proposée : comparez les données dans la boutique avant de saisir à nouveau une modification. L’abandon ne supprime que cette intention locale.</p>
     </article>)}
