@@ -10,6 +10,8 @@ export interface PendingSyncMutation {
   operation: SyncOperation;
   documentId: string;
   payload?: Record<string, unknown>;
+  /** Exact pre-edit snapshot used later for safe three-way conflict resolution. */
+  basePayload?: Record<string, unknown>;
   /** Required for version-checked updates; legacy remote documents start at revision 0. */
   expectedRevision?: number;
   createdAt: string;
@@ -106,6 +108,16 @@ const validateMutation = (mutation: PendingSyncMutation): void => {
     && (mutation.payload === null || typeof mutation.payload !== 'object' || Array.isArray(mutation.payload))) {
     throw new Error('Contenu de synchronisation invalide.');
   }
+  if (mutation.basePayload !== undefined
+    && (mutation.basePayload === null || typeof mutation.basePayload !== 'object' || Array.isArray(mutation.basePayload))) {
+    throw new Error('État de référence de synchronisation invalide.');
+  }
+  if (mutation.basePayload !== undefined && mutation.operation !== 'update') {
+    throw new Error('Un état de référence ne s’applique qu’aux modifications.');
+  }
+  if (mutation.basePayload && mutation.basePayload.id !== mutation.documentId) {
+    throw new Error('L’état de référence ne correspond pas au document ciblé.');
+  }
 
   // A queued payload must never silently target another document.
   // Sales keep a human-readable receipt id and use syncId as their storage key.
@@ -133,6 +145,7 @@ const hasSameIntent = (previous: PendingSyncMutation, mutation: PendingSyncMutat
   && previous.operation === mutation.operation
   && previous.documentId === mutation.documentId
   && previous.expectedRevision === mutation.expectedRevision
+  && JSON.stringify(previous.basePayload ?? null) === JSON.stringify(mutation.basePayload ?? null)
   && JSON.stringify(previous.payload ?? null) === JSON.stringify(mutation.payload ?? null);
 
 const persistBatch = async (mutations: PendingSyncMutation[]): Promise<void> => {
