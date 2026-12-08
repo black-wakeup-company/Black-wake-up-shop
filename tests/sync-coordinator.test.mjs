@@ -97,3 +97,56 @@ test('coalesces concurrent sync requests for the same boutique', async () => {
   assert.equal(applyCalls, 1);
   assert.equal(state.pending.length, 0);
 });
+
+test('separate coordinator instances serialize the same boutique through a shared lock', async () => {
+  const state = { pending: [job()], failures: [], acknowledged: [] };
+  const tails = new Map();
+  const lock = {
+    async runExclusive(name, task) {
+      const previous = tails.get(name) ?? Promise.resolve();
+      let release;
+      const gate = new Promise(resolve => { release = resolve; });
+      const tail = previous.then(() => gate);
+      tails.set(name, tail);
+      await previous;
+      try {
+        return await task();
+      } finally {
+        release();
+        if (tails.get(name) === tail) tails.delete(name);
+      }
+    }
+  };
+  const outbox = {
+    async listPending(storeId) { return state.pending.filter(item => item.storeId === storeId); },
+    async recordFailure(storeId, id, error) { state.failures.push({ storeId, id, message: String(error) }); },
+    async acknowledge(storeId, id) {
+      state.acknowledged.push({ storeId, id });
+      state.pending = state.pending.filter(item => !(item.storeId === storeId && item.id === id));
+    }
+  };
+
+  let applyCalls = 0;
+  let releaseApply;
+  const applyGate = new Promise(resolve => { releaseApply = resolve; });
+  const adapter = {
+    async apply() {
+      applyCalls += 1;
+      await applyGate;
+    }
+  };
+  const firstCoordinator = createSyncCoordinator(async () => actor(), adapter, outbox, lock);
+  const secondCoordinator = createSyncCoordinator(async () => actor(), adapter, outbox, lock);
+
+  const first = firstCoordinator.synchronize('store-1');
+  const second = secondCoordinator.synchronize('store-1');
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(applyCalls, 1);
+
+  releaseApply();
+  const results = await Promise.all([first, second]);
+  assert.equal(applyCalls, 1);
+  assert.equal(state.pending.length, 0);
+  assert.equal(results[0].acknowledged + results[1].acknowledged, 1);
+});
