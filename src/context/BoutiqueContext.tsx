@@ -577,6 +577,46 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
     return () => { cancelled = true; };
   }, [isTenant, storeId]);
 
+  // Local (single-workspace) purchase recovery is independent from tenant sale recovery.
+  useEffect(() => {
+    if (isTenant) return;
+    let cancelled = false;
+    const recoverLocalPurchaseReceipts = async () => {
+      try {
+        const records = await purchaseReceiptJournal.listPending('local-workspace');
+        for (const record of records) {
+          if (cancelled) return;
+          const recoveredProducts = record.products as unknown as Product[];
+          const recoveredOrder = record.order as unknown as PurchaseOrder;
+          const recoveredReceipt = record.receipt as unknown as PurchaseReceipt;
+          const recoveredLedgerEntry = record.ledgerEntry as unknown as SupplierLedgerEntry;
+          const currentOrders = JSON.parse(localStorage.getItem(storageKey('PURCHASE_ORDERS')) || '[]') as PurchaseOrder[];
+          const currentReceipts = JSON.parse(localStorage.getItem(storageKey('PURCHASE_RECEIPTS')) || '[]') as PurchaseReceipt[];
+          const currentLedger = JSON.parse(localStorage.getItem(storageKey('SUPPLIER_LEDGER')) || '[]') as SupplierLedgerEntry[];
+          const nextOrders = [...currentOrders.filter(item => item.id !== recoveredOrder.id), recoveredOrder];
+          const nextReceipts = currentReceipts.some(item => item.idempotencyKey === recoveredReceipt.idempotencyKey)
+            ? currentReceipts : [...currentReceipts, recoveredReceipt];
+          const nextLedger = currentLedger.some(item => item.id === recoveredLedgerEntry.id)
+            ? currentLedger : [...currentLedger, recoveredLedgerEntry];
+          localStorage.setItem(storageKey('PRODUCTS'), JSON.stringify(recoveredProducts));
+          localStorage.setItem(storageKey('PURCHASE_ORDERS'), JSON.stringify(nextOrders));
+          localStorage.setItem(storageKey('PURCHASE_RECEIPTS'), JSON.stringify(nextReceipts));
+          localStorage.setItem(storageKey('SUPPLIER_LEDGER'), JSON.stringify(nextLedger));
+          setProducts(recoveredProducts);
+          setPurchaseOrders(nextOrders);
+          setPurchaseReceipts(nextReceipts);
+          setSupplierLedgerEntries(nextLedger);
+          await purchaseReceiptJournal.complete('local-workspace', record.idempotencyKey);
+        }
+      } catch (error) {
+        console.error('Local purchase receipt recovery failed', error);
+        showToast('Récupération d’une réception interrompue : vérifiez les données locales avant de continuer.', 'error');
+      }
+    };
+    void recoverLocalPurchaseReceipts();
+    return () => { cancelled = true; };
+  }, [isTenant]);
+
   useEffect(() => {
     let cancelled = false;
 
