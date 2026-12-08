@@ -4,7 +4,7 @@ import { Supplier } from '../../types/boutique';
 import { Building2, Search, Plus, Pencil, Archive, X, Phone, Mail, MapPin, Users, Truck } from 'lucide-react';
 
 export const SuppliersView: React.FC = () => {
-  const { suppliers, purchaseOrders, products, addSupplier, updateSupplier, archiveSupplier, receivePurchaseOrder, createPurchaseOrder, exchangeRateUSD, showToast } = useBoutique();
+  const { suppliers, purchaseOrders, products, addSupplier, updateSupplier, archiveSupplier, receivePurchaseOrder, createPurchaseOrder, recordSupplierPayment, supplierLedgerEntries, supplierPayments, exchangeRateUSD, showToast } = useBoutique();
   const [search, setSearch] = useState('');
   const [showArchived, setShowArchived] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
@@ -20,6 +20,13 @@ export const SuppliersView: React.FC = () => {
   const [receivedQuantities, setReceivedQuantities] = useState<Record<string, number>>({});
   const [receiptNotes, setReceiptNotes] = useState('');
   const [isReceiving, setIsReceiving] = useState(false);
+  const [paymentSupplierId, setPaymentSupplierId] = useState<string | null>(null);
+  const [paymentAmount, setPaymentAmount] = useState('');
+  const [paymentCurrency, setPaymentCurrency] = useState<'FC' | 'USD'>('FC');
+  const [paymentMethod, setPaymentMethod] = useState<'especes' | 'carte' | 'mobile_money' | 'virement'>('especes');
+  const [paymentAllocations, setPaymentAllocations] = useState<Record<string, string>>({});
+  const [paymentReference, setPaymentReference] = useState('');
+  const [paymentNotes, setPaymentNotes] = useState('');
   const [orderModalOpen, setOrderModalOpen] = useState(false);
   const [orderSupplierId, setOrderSupplierId] = useState('');
   const [orderCurrency, setOrderCurrency] = useState<'FC' | 'USD'>('FC');
@@ -67,6 +74,37 @@ export const SuppliersView: React.FC = () => {
   };
 
   const orderCount = (supplierId: string) => purchaseOrders.filter((order) => order.supplierId === supplierId).length;
+  const paymentSupplier = suppliers.find(item => item.id === paymentSupplierId) || null;
+  const supplierOrders = paymentSupplier ? purchaseOrders.filter(order => order.supplierId === paymentSupplier.id) : [];
+  const outstandingForOrder = (orderId: string) => Math.max(0, supplierLedgerEntries
+    .filter(entry => entry.supplierId === paymentSupplierId && entry.purchaseOrderId === orderId)
+    .reduce((sum, entry) => sum + entry.balanceDeltaFC, 0));
+  const openPaymentForm = (supplierId: string) => {
+    setPaymentSupplierId(supplierId);
+    setPaymentAmount('');
+    setPaymentCurrency('FC');
+    setPaymentMethod('especes');
+    setPaymentAllocations({});
+    setPaymentReference('');
+    setPaymentNotes('');
+  };
+  const submitSupplierPayment = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!paymentSupplierId) return;
+    const payment = recordSupplierPayment({
+      supplierId: paymentSupplierId,
+      amount: Number(paymentAmount),
+      currency: paymentCurrency,
+      paymentMethod,
+      allocations: Object.entries(paymentAllocations)
+        .filter(([, value]) => Number(value) > 0)
+        .map(([purchaseOrderId, value]) => ({ purchaseOrderId, amount: Number(value) })),
+      reference: paymentReference,
+      notes: paymentNotes
+    });
+    if (payment) setPaymentSupplierId(null);
+  };
+
   const openOrderForm = () => {
     setOrderSupplierId(suppliers.find(item => item.active)?.id || '');
     setOrderCurrency('FC');
@@ -172,6 +210,7 @@ export const SuppliersView: React.FC = () => {
                   <td className="px-5 py-4"><span className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 px-2.5 py-1 font-semibold text-slate-700"><Truck className="h-3.5 w-3.5" />{orderCount(supplier.id)}</span></td>
                   <td className="px-5 py-4 text-right">
                     <div className="inline-flex items-center gap-1">
+                      {!showArchived && <button type="button" onClick={() => openPaymentForm(supplier.id)} title="Enregistrer un paiement" className="rounded-lg px-2 py-1.5 text-[10px] font-bold text-emerald-700 hover:bg-emerald-50">Paiement</button>}
                       {!showArchived && <button type="button" onClick={() => openForm(supplier)} title="Modifier" className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-900"><Pencil className="h-4 w-4" /></button>}
                       {!showArchived && <button type="button" onClick={() => archiveSupplier(supplier.id)} title="Archiver" className="rounded-lg p-2 text-amber-600 hover:bg-amber-50"><Archive className="h-4 w-4" /></button>}
                       {showArchived && <button type="button" onClick={() => updateSupplier(supplier.id, { active: true })} className="rounded-lg px-3 py-2 text-[11px] font-bold text-emerald-700 hover:bg-emerald-50">Réactiver</button>}
@@ -222,7 +261,32 @@ export const SuppliersView: React.FC = () => {
       </section>
 
 
-      {orderModalOpen && <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-950/60 p-3 backdrop-blur-sm sm:items-center sm:p-4">
+
+      {paymentSupplier && <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-950/60 p-3 backdrop-blur-sm sm:items-center sm:p-4">
+        <div className="my-auto w-full max-w-2xl rounded-2xl bg-white p-5 shadow-2xl sm:p-6">
+          <div className="mb-4 flex items-start justify-between gap-3"><div><h3 className="text-lg font-extrabold text-slate-900">Règlement fournisseur</h3><p className="mt-1 text-xs text-slate-500">{paymentSupplier.name} · Les montants affectés aux commandes sont saisis en FC.</p></div><button type="button" onClick={() => setPaymentSupplierId(null)} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"><X className="h-5 w-5" /></button></div>
+          <form onSubmit={submitSupplierPayment} className="space-y-4">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="text-xs font-semibold text-slate-700">Montant versé *<input required type="number" min="0.01" step="any" value={paymentAmount} onChange={event => setPaymentAmount(event.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm" /></label>
+              <label className="text-xs font-semibold text-slate-700">Devise<select value={paymentCurrency} onChange={event => setPaymentCurrency(event.target.value as 'FC'|'USD')} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm"><option value="FC">FC</option><option value="USD">USD</option></select></label>
+              <label className="text-xs font-semibold text-slate-700">Mode de paiement<select value={paymentMethod} onChange={event => setPaymentMethod(event.target.value as typeof paymentMethod)} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm"><option value="especes">Espèces</option><option value="carte">Carte bancaire</option><option value="mobile_money">Mobile Money</option><option value="virement">Virement</option></select></label>
+              <label className="text-xs font-semibold text-slate-700">Référence<input value={paymentReference} onChange={event => setPaymentReference(event.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm" placeholder="N° transaction / reçu" /></label>
+            </div>
+            <div className="rounded-xl border border-slate-200 p-3">
+              <div className="mb-2 flex items-center justify-between"><h4 className="text-xs font-extrabold text-slate-800">Affectation aux commandes (FC)</h4><span className="text-[10px] text-slate-500">Facultatif</span></div>
+              <div className="space-y-2">
+                {supplierOrders.filter(order => outstandingForOrder(order.id) > 0).map(order => <label key={order.id} className="grid grid-cols-1 gap-1 text-[11px] sm:grid-cols-[1fr_150px] sm:items-center"><span className="text-slate-700">{order.id} · Solde dû : <strong>{Math.round(outstandingForOrder(order.id)).toLocaleString('fr-FR')} FC</strong></span><input type="number" min="0" max={outstandingForOrder(order.id)} step="any" value={paymentAllocations[order.id] || ''} onChange={event => setPaymentAllocations(current => ({...current,[order.id]:event.target.value}))} placeholder="Montant affecté (FC)" className="w-full rounded-lg border border-slate-200 px-2.5 py-2 text-xs" /></label>)}
+                {supplierOrders.every(order => outstandingForOrder(order.id) <= 0) && <p className="text-xs text-slate-500">Aucune dette de commande ouverte. Le paiement sera enregistré comme avance fournisseur.</p>}
+              </div>
+              <p className="mt-3 text-[11px] text-slate-500">Taux appliqué : 1 USD = {exchangeRateUSD.toLocaleString('fr-FR')} FC. La partie non affectée devient un crédit fournisseur disponible.</p>
+            </div>
+            <label className="block text-xs font-semibold text-slate-700">Notes<textarea rows={2} value={paymentNotes} onChange={event => setPaymentNotes(event.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" /></label>
+            <div className="flex flex-col-reverse gap-2 border-t border-slate-100 pt-4 sm:flex-row sm:justify-end"><button type="button" onClick={() => setPaymentSupplierId(null)} className="rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-bold text-slate-600">Annuler</button><button type="submit" disabled={!Number(paymentAmount) || Number(paymentAmount)<=0} className="rounded-xl bg-emerald-600 px-5 py-2.5 text-xs font-bold text-white disabled:opacity-50">Enregistrer le paiement</button></div>
+          </form>
+        </div>
+      </div>}
+
+            {orderModalOpen && <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-950/60 p-3 backdrop-blur-sm sm:items-center sm:p-4">
         <div className="my-auto w-full max-w-3xl rounded-2xl bg-white p-5 shadow-2xl sm:p-6">
           <div className="mb-4 flex items-start justify-between gap-3">
             <div><h3 className="text-lg font-extrabold text-slate-900">Nouvelle commande fournisseur</h3><p className="mt-1 text-xs text-slate-500">La commande sera enregistrée sans modifier le stock. Celui-ci évoluera à la réception.</p></div>
