@@ -271,7 +271,7 @@ export const syncOutbox = {
     const database = await openDatabase();
     return new Promise((resolve, reject) => {
       const transaction = database.transaction(SALE_JOURNAL_STORE, 'readonly');
-      const range = IDBKeyRange.bound([storeId, ''], [storeId, '\\uffff']);
+      const range = IDBKeyRange.bound([storeId, ''], [storeId, '\uffff']);
       const request = transaction.objectStore(SALE_JOURNAL_STORE).index('by-store-created').getAll(range);
       request.onsuccess = () => resolve(request.result as SaleCommitJournalRecord[]);
       request.onerror = () => reject(request.error ?? new Error('Lecture du journal de vente impossible.'));
