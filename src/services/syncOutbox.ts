@@ -83,6 +83,9 @@ const validateMutation = (mutation: PendingSyncMutation): void => {
   if (Number.isNaN(Date.parse(mutation.createdAt))) {
     throw new Error('Date de création de la tâche invalide.');
   }
+  if (mutation.nextAttemptAt !== undefined && !Number.isFinite(Date.parse(mutation.nextAttemptAt))) {
+    throw new Error('Date de nouvelle tentative invalide.');
+  }
   if (mutation.payload !== undefined
     && (mutation.payload === null || typeof mutation.payload !== 'object' || Array.isArray(mutation.payload))) {
     throw new Error('Contenu de synchronisation invalide.');
