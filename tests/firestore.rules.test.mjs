@@ -501,7 +501,7 @@ test('Firebase adapter keeps deletes disabled and requires an expected revision 
   await assert.rejects(adapter.apply({
     id: 'job-delete', storeId, entity: 'products', operation: 'delete',
     documentId: 'p1', createdAt: new Date().toISOString(), attempts: 0
-  }, actor), /contrôle de version/);
+  }, actor), /modifications versionnées/);
   await assert.rejects(adapter.apply({
     id: 'job-update-no-revision', storeId, entity: 'products', operation: 'update',
     documentId: 'p1', payload: { id: 'p1', name: 'Nouveau' },
