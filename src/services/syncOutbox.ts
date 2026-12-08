@@ -149,7 +149,9 @@ const persistBatch = async (mutations: PendingSyncMutation[]): Promise<void> => 
       };
     }
     transaction.oncomplete = () => resolve();
-    transaction.onerror = () => reject(transaction.error ?? new Error('Échec de mise en file.'));
+    transaction.onerror = () => reject(collision
+      ? new Error('Une clé d’idempotence du lot est déjà utilisée pour une autre opération.')
+      : transaction.error ?? new Error('Échec de mise en file.'));
     transaction.onabort = () => reject(collision
       ? new Error('Une clé d’idempotence du lot est déjà utilisée pour une autre opération.')
       : transaction.error ?? new Error('Mise en file annulée.'));
