@@ -4,7 +4,7 @@ import { Supplier } from '../../types/boutique';
 import { Building2, Search, Plus, Pencil, Archive, X, Phone, Mail, MapPin, Users, Truck } from 'lucide-react';
 
 export const SuppliersView: React.FC = () => {
-  const { suppliers, purchaseOrders, products, addSupplier, updateSupplier, archiveSupplier, receivePurchaseOrder, showToast } = useBoutique();
+  const { suppliers, purchaseOrders, products, addSupplier, updateSupplier, archiveSupplier, receivePurchaseOrder, createPurchaseOrder, exchangeRateUSD, formatMoney, showToast } = useBoutique();
   const [search, setSearch] = useState('');
   const [showArchived, setShowArchived] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
@@ -20,6 +20,14 @@ export const SuppliersView: React.FC = () => {
   const [receivedQuantities, setReceivedQuantities] = useState<Record<string, number>>({});
   const [receiptNotes, setReceiptNotes] = useState('');
   const [isReceiving, setIsReceiving] = useState(false);
+  const [orderModalOpen, setOrderModalOpen] = useState(false);
+  const [orderSupplierId, setOrderSupplierId] = useState('');
+  const [orderCurrency, setOrderCurrency] = useState<'FC' | 'USD'>('FC');
+  const [orderRate, setOrderRate] = useState(String(exchangeRateUSD));
+  const [orderExpectedDate, setOrderExpectedDate] = useState('');
+  const [orderNotes, setOrderNotes] = useState('');
+  const [orderLines, setOrderLines] = useState([{ productId: '', quantity: '1', unitCost: '0' }]);
+
 
   const filtered = useMemo(() => suppliers.filter((supplier) => {
     if (supplier.active === showArchived) return false;
@@ -59,6 +67,32 @@ export const SuppliersView: React.FC = () => {
   };
 
   const orderCount = (supplierId: string) => purchaseOrders.filter((order) => order.supplierId === supplierId).length;
+  const openOrderForm = () => {
+    setOrderSupplierId(suppliers.find(item => item.active)?.id || '');
+    setOrderCurrency('FC');
+    setOrderRate(String(exchangeRateUSD));
+    setOrderExpectedDate('');
+    setOrderNotes('');
+    setOrderLines([{ productId: '', quantity: '1', unitCost: '0' }]);
+    setOrderModalOpen(true);
+  };
+  const submitOrder = (event: React.FormEvent) => {
+    event.preventDefault();
+    const order = createPurchaseOrder({
+      supplierId: orderSupplierId,
+      currency: orderCurrency,
+      exchangeRateUsed: Number(orderRate),
+      expectedDate: orderExpectedDate || undefined,
+      notes: orderNotes,
+      lines: orderLines.filter(line => line.productId).map(line => ({
+        productId: line.productId,
+        quantity: Number(line.quantity),
+        unitCost: Number(line.unitCost)
+      }))
+    });
+    if (order) setOrderModalOpen(false);
+  };
+
 
   const receivingOrder = purchaseOrders.find((order) => order.id === receivingOrderId) || null;
   const openReceiving = (orderId: string) => {
@@ -157,7 +191,10 @@ export const SuppliersView: React.FC = () => {
             <h3 className="text-sm font-extrabold text-slate-900">Commandes d’approvisionnement</h3>
             <p className="mt-1 text-xs text-slate-500">Suivez les livraisons et enregistrez les quantités réellement reçues.</p>
           </div>
-          <span className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-600">{purchaseOrders.length} commande(s)</span>
+          <div className="flex items-center gap-2">
+            <span className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-600">{purchaseOrders.length} commande(s)</span>
+            <button type="button" onClick={openOrderForm} disabled={!suppliers.some(item => item.active) || products.length === 0} className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3 py-2 text-xs font-bold text-white disabled:opacity-40"><Plus className="h-3.5 w-3.5" /> Nouvelle commande</button>
+          </div>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[620px] text-left text-xs">
@@ -184,7 +221,57 @@ export const SuppliersView: React.FC = () => {
         </div>
       </section>
 
-      {receivingOrder && <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-950/60 p-3 backdrop-blur-sm sm:items-center sm:p-4">
+
+      {orderModalOpen && <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-950/60 p-3 backdrop-blur-sm sm:items-center sm:p-4">
+        <div className="my-auto w-full max-w-3xl rounded-2xl bg-white p-5 shadow-2xl sm:p-6">
+          <div className="mb-4 flex items-start justify-between gap-3">
+            <div><h3 className="text-lg font-extrabold text-slate-900">Nouvelle commande fournisseur</h3><p className="mt-1 text-xs text-slate-500">La commande sera enregistrée sans modifier le stock. Celui-ci évoluera à la réception.</p></div>
+            <button type="button" onClick={() => setOrderModalOpen(false)} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"><X className="h-5 w-5" /></button>
+          </div>
+          <form onSubmit={submitOrder} className="space-y-4">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="text-xs font-semibold text-slate-700">Fournisseur *
+                <select required value={orderSupplierId} onChange={event => setOrderSupplierId(event.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm">
+                  <option value="">Choisir un fournisseur</option>
+                  {suppliers.filter(item => item.active).map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+                </select>
+              </label>
+              <label className="text-xs font-semibold text-slate-700">Devise
+                <select value={orderCurrency} onChange={event => setOrderCurrency(event.target.value as 'FC' | 'USD')} className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm"><option value="FC">Franc congolais (FC)</option><option value="USD">Dollar américain (USD)</option></select>
+              </label>
+              <label className="text-xs font-semibold text-slate-700">Taux FC pour 1 USD
+                <input type="number" min="0.0001" step="any" required value={orderRate} onChange={event => setOrderRate(event.target.value)} disabled={orderCurrency === 'FC'} className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm disabled:opacity-50" />
+              </label>
+              <label className="text-xs font-semibold text-slate-700">Livraison prévue
+                <input type="date" value={orderExpectedDate} onChange={event => setOrderExpectedDate(event.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm" />
+              </label>
+            </div>
+            <div className="space-y-3">
+              <div className="flex items-center justify-between"><h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-600">Articles commandés</h4><button type="button" onClick={() => setOrderLines(lines => [...lines, { productId: '', quantity: '1', unitCost: '0' }])} className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-bold text-slate-700">Ajouter un article</button></div>
+              {orderLines.map((line,index) => <div key={index} className="grid grid-cols-1 gap-2 rounded-xl border border-slate-100 p-3 sm:grid-cols-[minmax(0,1fr)_100px_130px_32px] sm:items-end">
+                <label className="text-[11px] font-semibold text-slate-600">Article
+                  <select required value={line.productId} onChange={event => setOrderLines(lines => lines.map((item,i) => i===index ? {...item,productId:event.target.value} : item))} className="mt-1 w-full rounded-lg border border-slate-200 px-2.5 py-2 text-sm"><option value="">Choisir un article</option>{products.map(product => <option key={product.id} value={product.id}>{product.name} · {product.sku}</option>)}</select>
+                </label>
+                <label className="text-[11px] font-semibold text-slate-600">Quantité
+                  <input required type="number" min="1" step="1" value={line.quantity} onChange={event => setOrderLines(lines => lines.map((item,i) => i===index ? {...item,quantity:event.target.value} : item))} className="mt-1 w-full rounded-lg border border-slate-200 px-2.5 py-2 text-sm" />
+                </label>
+                <label className="text-[11px] font-semibold text-slate-600">Coût unitaire ({orderCurrency})
+                  <input required type="number" min="0" step="any" value={line.unitCost} onChange={event => setOrderLines(lines => lines.map((item,i) => i===index ? {...item,unitCost:event.target.value} : item))} className="mt-1 w-full rounded-lg border border-slate-200 px-2.5 py-2 text-sm" />
+                </label>
+                <button type="button" disabled={orderLines.length===1} onClick={() => setOrderLines(lines => lines.filter((_,i)=>i!==index))} className="rounded-lg p-2 text-rose-600 hover:bg-rose-50 disabled:opacity-30" aria-label="Supprimer la ligne"><X className="h-4 w-4" /></button>
+              </div>)}
+              <div className="text-right text-sm font-extrabold text-slate-900">Total estimé : {orderLines.reduce((sum,line)=>sum+(Number(line.quantity)||0)*(Number(line.unitCost)||0),0).toLocaleString('fr-FR')} {orderCurrency}</div>
+            </div>
+            <label className="block text-xs font-semibold text-slate-700">Notes<textarea rows={2} value={orderNotes} onChange={event => setOrderNotes(event.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" /></label>
+            <div className="flex flex-col-reverse gap-2 border-t border-slate-100 pt-4 sm:flex-row sm:justify-end">
+              <button type="button" onClick={() => setOrderModalOpen(false)} className="rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-bold text-slate-600">Annuler</button>
+              <button type="submit" disabled={!orderSupplierId || !orderLines.some(line=>line.productId)} className="rounded-xl bg-emerald-600 px-5 py-2.5 text-xs font-bold text-white disabled:opacity-50">Créer la commande</button>
+            </div>
+          </form>
+        </div>
+      </div>}
+
+            {receivingOrder && <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-950/60 p-3 backdrop-blur-sm sm:items-center sm:p-4">
         <div className="my-auto w-full max-w-2xl rounded-2xl bg-white p-5 shadow-2xl sm:p-6">
           <div className="mb-4 flex items-start justify-between gap-3">
             <div><h3 className="text-lg font-extrabold text-slate-900">Réception de marchandises</h3><p className="mt-1 text-xs text-slate-500">{receivingOrder.id} · {receivingOrder.supplierName}</p></div>
