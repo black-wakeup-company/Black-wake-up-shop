@@ -488,7 +488,7 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
       const result = await coordinator.synchronize(storeId);
       if (result.failed > 0) {
         showToast(
-          `${result.failed} opération(s) de vente en attente de synchronisation. Elles seront réessayées automatiquement.`,
+          `${result.failed} opération(s) en attente de synchronisation. Elles seront réessayées automatiquement.`,
           'warning'
         );
       }
