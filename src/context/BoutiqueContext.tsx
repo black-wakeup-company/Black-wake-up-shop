@@ -13,6 +13,7 @@ import { purchaseReceiptJournal } from '../services/purchaseReceiptJournal';
 import { planPurchaseReceipt } from '../services/purchaseReceiptPlanner';
 import { planPurchaseOrder, PurchaseOrderLineInput } from '../services/purchaseOrderPlanner';
 import { planSupplierPayment } from '../services/supplierPaymentPlanner';
+import { planSupplierRefund } from '../services/supplierRefundPlanner';
 import { buildCatalogCreateMutation, buildCatalogUpdateMutation } from '../services/catalogSyncMutations';
 import { buildSaleSyncMutations } from '../services/saleSyncMutations';
 import { createAdminPinVerifier, verifyAdminPin } from '../utils/adminPinCrypto';
@@ -144,6 +145,7 @@ interface BoutiqueContextType {
   receivePurchaseOrder: (input: { orderId: string; quantities: Record<string, number>; notes?: string }) => Promise<PurchaseReceipt | null>;
   supplierPayments: SupplierPayment[];
   recordSupplierPayment: (input: { supplierId: string; amount: number; currency: TransactionCurrency; paymentMethod: SupplierPaymentMethod; allocations: SupplierTransactionAllocation[]; reference?: string; notes?: string }) => SupplierPayment | null;
+  recordSupplierRefund: (input: { supplierId: string; amount: number; currency: TransactionCurrency; paymentMethod: SupplierPaymentMethod; allocations: SupplierTransactionAllocation[]; relatedPaymentId?: string; reference?: string; reason?: string; notes?: string }) => SupplierRefund | null;
   supplierRefunds: SupplierRefund[];
   supplierLedgerEntries: SupplierLedgerEntry[];
 
@@ -1215,6 +1217,66 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
     }
   };
 
+  const recordSupplierRefund = (input: {
+    supplierId: string;
+    amount: number;
+    currency: TransactionCurrency;
+    paymentMethod: SupplierPaymentMethod;
+    allocations: SupplierTransactionAllocation[];
+    relatedPaymentId?: string;
+    reference?: string;
+    reason?: string;
+    notes?: string;
+  }): SupplierRefund | null => {
+    if (!requireAdminAccess('suppliers:manage', 'l’enregistrement d’un remboursement fournisseur')) return null;
+    if (!saleRecoveryReady) {
+      showToast('Récupération des données en cours. Réessayez dans un instant.', 'warning');
+      return null;
+    }
+    const supplier = suppliers.find(item => item.id === input.supplierId && item.active);
+    if (!supplier) {
+      showToast('Fournisseur actif introuvable.', 'warning');
+      return null;
+    }
+    const outstandingByOrder = Object.fromEntries(
+      purchaseOrders.filter(order => order.supplierId === supplier.id).map(order => [
+        order.id,
+        Math.max(0, supplierLedgerEntries
+          .filter(entry => entry.supplierId === supplier.id && entry.purchaseOrderId === order.id)
+          .reduce((sum, entry) => sum + entry.balanceDeltaFC, 0))
+      ])
+    );
+    const randomId = () => typeof crypto !== 'undefined' && 'randomUUID' in crypto
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    try {
+      const refundId = `SR-${randomId()}`;
+      const plan = planSupplierRefund({
+        ...input,
+        supplier,
+        outstandingByOrder,
+        refundId,
+        date: new Date().toISOString(),
+        exchangeRateUsed: exchangeRateUSD,
+        receivedBy: activeCashier.id
+      });
+      const nextRefunds = [plan.refund, ...supplierRefunds];
+      const nextLedger = [...supplierLedgerEntries, ...plan.ledgerEntries];
+      localStorage.setItem(storageKey('SUPPLIER_REFUNDS'), JSON.stringify(nextRefunds));
+      localStorage.setItem(storageKey('SUPPLIER_LEDGER'), JSON.stringify(nextLedger));
+      setSupplierRefunds(nextRefunds);
+      setSupplierLedgerEntries(nextLedger);
+      showToast(`Remboursement fournisseur enregistré : ${formatMoneyFC(plan.amountFC)}.`, 'success');
+      if (isTenant) {
+        showToast('Remboursement conservé sur cet appareil. La synchronisation cloud des opérations fournisseurs reste à développer.', 'warning');
+      }
+      return plan.refund;
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Impossible d’enregistrer le remboursement fournisseur.', 'error');
+      return null;
+    }
+  };
+
   /**
    * Applies a supplier delivery as one recoverable local aggregate.
    * The journal is durable before local collections are changed.
@@ -1980,6 +2042,7 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
         receivePurchaseOrder,
         supplierPayments,
         recordSupplierPayment,
+        recordSupplierRefund,
         supplierRefunds,
         supplierLedgerEntries,
         cashSession,
