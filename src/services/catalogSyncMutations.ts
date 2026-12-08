@@ -1,12 +1,12 @@
-import type { Customer, Product } from '../types/boutique';
+import type { Customer, Product, Supplier } from '../types/boutique';
 import type { PendingSyncMutation } from './syncOutbox';
 
-type SyncableNewRecord = Product | Customer;
+type SyncableNewRecord = Product | Customer | Supplier;
 
 /** Builds a create-only outbox intent for a newly created product or customer. */
 export const buildCatalogCreateMutation = (
   storeId: string,
-  entity: 'products' | 'customers',
+  entity: 'products' | 'customers' | 'suppliers',
   record: SyncableNewRecord
 ): PendingSyncMutation => {
   const normalizedStoreId = storeId.trim();
