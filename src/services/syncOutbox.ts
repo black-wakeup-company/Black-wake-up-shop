@@ -169,38 +169,6 @@ export const syncOutbox = {
   async enqueueBatch(mutations: PendingSyncMutation[]): Promise<void> {
     await persistBatch(mutations);
   },
-    validateMutation(mutation);
-    const database = await openDatabase();
-    await new Promise<void>((resolve, reject) => {
-      const transaction = database.transaction(STORE_NAME, 'readwrite');
-      const store = transaction.objectStore(STORE_NAME);
-      const existing = store.get(mutation.id);
-      let collision = false;
-      existing.onsuccess = () => {
-        const previous = existing.result as PendingSyncMutation | undefined;
-        if (!previous) {
-          store.add(mutation);
-          return;
-        }
-        // An idempotency key may be replayed, but never reused for another intent.
-        const sameIntent = previous.storeId === mutation.storeId
-          && previous.entity === mutation.entity
-          && previous.operation === mutation.operation
-          && previous.documentId === mutation.documentId
-          && JSON.stringify(previous.payload ?? null) === JSON.stringify(mutation.payload ?? null);
-        if (!sameIntent) {
-          collision = true;
-          transaction.abort();
-        }
-      };
-      transaction.oncomplete = () => resolve();
-      transaction.onerror = () => reject(transaction.error ?? new Error('Échec de mise en file.'));
-      transaction.onabort = () => reject(collision
-        ? new Error('Cette clé d’idempotence est déjà utilisée pour une autre opération.')
-        : transaction.error ?? new Error('Mise en file annulée.'));
-    });
-  },
-
   async listPending(storeId: string): Promise<PendingSyncMutation[]> {
     if (!storeId.trim() || storeId.includes('/')) throw new Error('Identifiant de boutique invalide.');
     const database = await openDatabase();
