@@ -448,8 +448,10 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
         }
 
         let securedSettings = settings;
-        if (securedSettings.adminPin) {
-          if (!isTenant && !securedSettings.adminPinVerifier) {
+        if (isTenant) {
+          securedSettings = { ...securedSettings, adminPin: '', adminPinVerifier: undefined };
+        } else if (securedSettings.adminPin) {
+          if (!securedSettings.adminPinVerifier) {
             const verifier = await createAdminPinVerifier(securedSettings.adminPin);
             securedSettings = { ...securedSettings, adminPin: '', adminPinVerifier: verifier };
           } else {
@@ -1199,8 +1201,13 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
 
   // Settings
   const updateSettings = (newSettings: Partial<BoutiqueSettings>) => {
-    const { adminPin: _legacyPin, ...safeSettings } = newSettings;
-    setSettings((prev) => ({ ...prev, ...safeSettings, adminPin: '' }));
+    const { adminPin: _legacyPin, adminPinVerifier: _localVerifier, ...safeSettings } = newSettings;
+    setSettings((prev) => ({
+      ...prev,
+      ...safeSettings,
+      adminPin: '',
+      ...(isTenant ? { adminPinVerifier: undefined } : {})
+    }));
     showToast('Paramètres de la boutique enregistrés', 'success');
   };
 
@@ -1213,7 +1220,7 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
         throw new Error('Une session propriétaire Google vérifiée est nécessaire.');
       }
       await saveStoreAdminPin(auth.currentUser, storeId, pin);
-      setSettings((prev) => ({ ...prev, adminPin: '' }));
+      setSettings((prev) => ({ ...prev, adminPin: '', adminPinVerifier: undefined }));
       showToast('PIN administrateur de la boutique mis à jour sur le cloud.', 'success');
       return;
     }
@@ -1290,7 +1297,7 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
       if (parsed.settings && typeof parsed.settings === 'object' && !Array.isArray(parsed.settings)) {
         restoredSettings = mergeRestoredSettings(settings, parsed.settings, isTenant);
         if (isTenant) {
-          restoredSettings = { ...restoredSettings, adminPin: '' };
+          restoredSettings = { ...restoredSettings, adminPin: '', adminPinVerifier: undefined };
         } else if (restoredSettings.adminPin) {
           const verifier = await createAdminPinVerifier(restoredSettings.adminPin);
           restoredSettings = { ...restoredSettings, adminPin: '', adminPinVerifier: verifier };
