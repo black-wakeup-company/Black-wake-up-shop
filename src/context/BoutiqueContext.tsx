@@ -956,6 +956,7 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
     const newSupplier: Supplier = {
       ...supplierData,
       id,
+      revision: 0,
       name: cleanName,
       phone: supplierData.phone.trim(),
       email: supplierData.email?.trim() || undefined,
@@ -967,6 +968,11 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
       updatedAt: now
     };
     setSuppliers((prev) => [newSupplier, ...prev]);
+    if (isTenant && storeId) {
+      void syncOutbox.enqueue(buildCatalogCreateMutation(storeId, 'suppliers', newSupplier))
+        .then(() => requestSyncNow())
+        .catch(() => showToast('Fournisseur enregistré localement ; synchronisation distante en attente de mise en file.', 'warning'));
+    }
     showToast(`Fournisseur « ${newSupplier.name} » ajouté.`, 'success');
     return newSupplier;
   };
@@ -983,20 +989,31 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
       showToast('Un autre fournisseur porte déjà ce nom.', 'warning');
       return;
     }
-    setSuppliers((prev) => prev.map((supplier) => supplier.id === id ? {
-      ...supplier,
+    const expectedRevision = current.revision ?? 0;
+    const updatedSupplier: Supplier = {
+      ...current,
       ...fields,
-      name: nextName || supplier.name,
-      phone: fields.phone !== undefined ? fields.phone.trim() : supplier.phone,
-      email: fields.email !== undefined ? fields.email.trim() || undefined : supplier.email,
-      address: fields.address !== undefined ? fields.address.trim() || undefined : supplier.address,
-      contactPerson: fields.contactPerson !== undefined ? fields.contactPerson.trim() || undefined : supplier.contactPerson,
-      taxOrBusinessId: fields.taxOrBusinessId !== undefined ? fields.taxOrBusinessId.trim() || undefined : supplier.taxOrBusinessId,
-      notes: fields.notes !== undefined ? fields.notes.trim() || undefined : supplier.notes,
-      id: supplier.id,
-      createdAt: supplier.createdAt,
+      name: nextName || current.name,
+      phone: fields.phone !== undefined ? fields.phone.trim() : current.phone,
+      email: fields.email !== undefined ? fields.email.trim() || undefined : current.email,
+      address: fields.address !== undefined ? fields.address.trim() || undefined : current.address,
+      contactPerson: fields.contactPerson !== undefined ? fields.contactPerson.trim() || undefined : current.contactPerson,
+      taxOrBusinessId: fields.taxOrBusinessId !== undefined ? fields.taxOrBusinessId.trim() || undefined : current.taxOrBusinessId,
+      notes: fields.notes !== undefined ? fields.notes.trim() || undefined : current.notes,
+      id: current.id,
+      createdAt: current.createdAt,
+      revision: expectedRevision + 1,
       updatedAt: new Date().toISOString()
-    } : supplier));
+    };
+    setSuppliers((prev) => prev.map((supplier) => supplier.id === id ? updatedSupplier : supplier));
+    if (isTenant && storeId) {
+      void syncOutbox.enqueue(buildCatalogUpdateMutation(
+        storeId, 'suppliers', updatedSupplier, expectedRevision, current
+      )).then(() => requestSyncNow()).catch(() => showToast(
+        'Modification du fournisseur conservée localement ; synchronisation en attente de mise en file.',
+        'warning'
+      ));
+    }
     showToast('Fiche fournisseur mise à jour.', 'success');
   };
 
