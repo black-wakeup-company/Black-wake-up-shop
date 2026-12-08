@@ -20,3 +20,27 @@ export const isLastActiveAdministrator = (
   if (!target || !target.active || target.role !== 'admin') return false;
   return staffList.filter((staff) => staff.active && staff.role === 'admin').length <= 1;
 };
+
+export type ManagementCapability =
+  | 'staff:manage'
+  | 'catalog:manage'
+  | 'inventory:adjust'
+  | 'suppliers:manage'
+  | 'customers:manage'
+  | 'customer-debt:settle'
+  | 'sales:refund'
+  | 'expenses:manage'
+  | 'settings:manage'
+  | 'security:manage'
+  | 'data:restore'
+  | 'data:reset';
+
+/**
+ * Management capabilities are available only inside an authenticated admin
+ * workspace. A cashier PIN alone never grants management privileges.
+ */
+export const canPerformManagementAction = (
+  isAdminUnlocked: boolean,
+  workspaceMode: 'caisse' | 'admin',
+  _capability: ManagementCapability
+): boolean => isAdminUnlocked && workspaceMode === 'admin';
