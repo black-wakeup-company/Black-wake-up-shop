@@ -1066,6 +1066,7 @@ export const PosView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setIsCheckoutOpen(false)}
+                disabled={isSaleSubmitting}
                 className="px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-200 rounded-lg transition-colors"
               >
                 Annuler
@@ -1073,9 +1074,10 @@ export const PosView: React.FC = () => {
               <button
                 type="button"
                 onClick={handleConfirmSale}
-                className="px-6 py-2.5 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-500 rounded-lg shadow-sm transition-colors flex items-center gap-2"
+                disabled={isSaleSubmitting}
+                className="px-6 py-2.5 disabled:opacity-60 disabled:cursor-not-allowed text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-500 rounded-lg shadow-sm transition-colors flex items-center gap-2"
               >
-                <span>Valider l'encaissement</span>
+                <span>{isSaleSubmitting ? 'Enregistrement sécurisé...' : "Valider l'encaissement"}</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
             </div>
