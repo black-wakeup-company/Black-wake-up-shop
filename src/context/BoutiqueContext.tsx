@@ -1021,13 +1021,8 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
     if (!requireAdminAccess('suppliers:manage', 'l’archivage des fournisseurs')) return;
     const supplier = suppliers.find((item) => item.id === id);
     if (!supplier) return;
-    if (purchaseOrders.some((order) => order.supplierId === id && order.status !== 'cancelled')) {
-      setSuppliers((prev) => prev.map((item) => item.id === id ? { ...item, active: false, updatedAt: new Date().toISOString() } : item));
-      showToast('Fournisseur archivé. Son historique est conservé.', 'success');
-      return;
-    }
-    setSuppliers((prev) => prev.map((item) => item.id === id ? { ...item, active: false, updatedAt: new Date().toISOString() } : item));
-    showToast('Fournisseur archivé. Son historique est conservé.', 'success');
+    // Archive through the same revision-aware path as every supplier update.
+    updateSupplier(id, { active: false });
   };
 
   // Cart Actions
