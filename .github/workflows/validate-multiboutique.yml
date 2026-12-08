@@ -41,6 +41,9 @@ jobs:
       - name: Sync coordinator tests
         run: npm run test:coordinator
 
+      - name: Sale sync mutation tests
+        run: npm run test:sale-sync
+
       - name: Sync network monitor tests
         run: npm run test:sync-monitor
 
