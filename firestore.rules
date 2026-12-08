@@ -235,6 +235,16 @@ service cloud.firestore {
         allow delete: if hasRole(storeId, ['owner', 'manager']);
       }
 
+      match /suppliers/{documentId} {
+        allow read: if isActiveMember(storeId);
+        allow create: if hasRole(storeId, ['owner', 'manager'])
+          && hasMatchingDocumentId(request.resource.data, documentId, 'suppliers');
+        allow update: if hasRole(storeId, ['owner', 'manager'])
+          && hasMatchingDocumentId(request.resource.data, documentId, 'suppliers')
+          && request.resource.data.get('revision', 0) == resource.data.get('revision', 0) + 1;
+        allow delete: if false;
+      }
+
       match /stockMovements/{movementId} {
         allow read: if isActiveMember(storeId);
         allow create: if hasRole(storeId, ['owner', 'manager', 'cashier'])
