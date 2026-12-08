@@ -276,6 +276,7 @@ function BoutiqueApp({ ownerEmail, storeId, onSignOut, onUpdateStoreName }: { ow
             onOpenSettings={() => setIsSettingsOpen(true)}
             onSwitchToCaisse={() => setWorkspaceMode('caisse')}
             onOpenCloudSync={() => setIsCloudSyncOpen(true)}
+            storeId={storeId}
           />
         )}
       </main>
