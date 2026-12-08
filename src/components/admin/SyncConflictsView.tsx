@@ -4,6 +4,9 @@ import { useBoutique } from '../../context/BoutiqueContext';
 import { syncOutbox, type PendingSyncMutation } from '../../services/syncOutbox';
 import { readRemoteCatalogConflict, type RemoteCatalogConflictSnapshot } from '../../services/readRemoteCatalogConflict';
 import { previewCatalogThreeWayMerge, type CatalogMergePreview } from '../../utils/catalogConflictMerge';
+import { buildCatalogUpdateMutation } from '../../services/catalogSyncMutations';
+import { requestSyncNow } from '../../services/syncNetworkMonitor';
+import type { Customer, Product } from '../../types/boutique';
 
 interface SyncConflictsViewProps {
   storeId: string;
@@ -57,6 +60,61 @@ export const SyncConflictsView: React.FC<SyncConflictsViewProps> = ({ storeId })
       setMergePreview({ mutationId: item.id, result });
     } catch (cause) {
       showToast(cause instanceof Error ? cause.message : 'Prévisualisation impossible.', 'error');
+    }
+  };
+
+  const reapplySafeMerge = async (item: PendingSyncMutation) => {
+    if (!item.basePayload || !item.payload
+      || (item.entity !== 'products' && item.entity !== 'customers')
+      || item.operation !== 'update') return;
+
+    const confirmed = window.confirm(
+      'Réexaminer la version cloud actuelle et réappliquer cette fusion sans chevauchement ? Le cloud sera relu juste avant la mise en file. Aucun envoi ne sera effectué si les données ont changé ou si un chevauchement est détecté.'
+    );
+    if (!confirmed) return;
+
+    setComparingId(item.id);
+    try {
+      const currentBlocked = await syncOutbox.listBlocked(storeId);
+      const stillBlocked = currentBlocked.find(candidate => candidate.id === item.id);
+      if (!stillBlocked || stillBlocked.storeId !== storeId) {
+        throw new Error('Ce conflit n’est plus disponible. Actualisez la liste.');
+      }
+
+      // Never trust the earlier preview: re-read the cloud immediately before preparing replacement.
+      const freshRemote = await readRemoteCatalogConflict(stillBlocked);
+      if (!freshRemote.exists || !freshRemote.data || freshRemote.revision === null) {
+        throw new Error('Le document distant est absent. La fusion est interrompue.');
+      }
+
+      const preview = previewCatalogThreeWayMerge(
+        stillBlocked.basePayload,
+        stillBlocked.payload,
+        freshRemote.data
+      );
+      if (!preview.canMergeAutomatically || !preview.merged) {
+        setComparison({ mutationId: item.id, remote: freshRemote });
+        setMergePreview({ mutationId: item.id, result: preview });
+        throw new Error('Des champs ont été modifiés des deux côtés. Aucun remplacement n’a été effectué.');
+      }
+
+      const nextRevision = freshRemote.revision + 1;
+      const mergedRecord = { ...preview.merged, id: item.documentId, revision: nextRevision };
+      const remoteBase = { ...freshRemote.data, id: item.documentId, revision: freshRemote.revision };
+      const replacement = item.entity === 'products'
+        ? buildCatalogUpdateMutation(storeId, 'products', mergedRecord as unknown as Product, freshRemote.revision, remoteBase as unknown as Product)
+        : buildCatalogUpdateMutation(storeId, 'customers', mergedRecord as unknown as Customer, freshRemote.revision, remoteBase as unknown as Customer);
+
+      await syncOutbox.replaceConflict(storeId, item.id, replacement);
+      showToast('Fusion réconciliée mise en file. La synchronisation va reprendre.', 'success');
+      setComparison(null);
+      setMergePreview(null);
+      requestSyncNow();
+      await refresh();
+    } catch (cause) {
+      showToast(cause instanceof Error ? cause.message : 'Réapplication sécurisée impossible.', 'error');
+    } finally {
+      setComparingId(null);
     }
   };
 
@@ -148,6 +206,11 @@ export const SyncConflictsView: React.FC<SyncConflictsViewProps> = ({ storeId })
           {item.basePayload && <button type="button" onClick={() => prepareMergePreview(item)}
             className="mt-3 inline-flex min-h-10 items-center rounded-lg border border-sky-300 bg-white px-3 py-2 text-xs font-bold text-sky-800 hover:bg-sky-100">
             Prévisualiser une fusion à trois versions
+          </button>}
+          {item.basePayload && mergePreview?.mutationId === item.id && mergePreview.result.canMergeAutomatically && <button type="button"
+            onClick={() => void reapplySafeMerge(item)} disabled={comparingId !== null}
+            className="mt-3 ml-2 inline-flex min-h-10 items-center rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50">
+            {comparingId === item.id ? 'Vérification…' : 'Réexaminer et réappliquer la fusion'}
           </button>}
         </>}
       </div>}
