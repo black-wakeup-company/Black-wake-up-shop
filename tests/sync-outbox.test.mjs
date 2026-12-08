@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { syncOutbox } from '../src/services/syncOutbox.ts';
+import { getSyncRetryDelayMs, syncOutbox } from '../src/services/syncOutbox.ts';
 
 const now = '2026-11-10T12:00:00.000Z';
 const mutation = (overrides = {}) => {
@@ -50,6 +50,7 @@ test('records failures and removes a job only after acknowledgement', async () =
   const [failed] = await syncOutbox.listPending(item.storeId);
   assert.equal(failed.attempts, 1);
   assert.equal(failed.lastError, 'Réseau indisponible');
+  assert.ok(Date.parse(failed.nextAttemptAt) > Date.now());
   await syncOutbox.acknowledge(item.storeId, item.id);
   assert.equal((await syncOutbox.listPending(item.storeId)).some(x => x.id === item.id), false);
 });
@@ -88,4 +89,13 @@ test('a different boutique cannot mutate or acknowledge another boutique job', a
   await syncOutbox.acknowledge('another-boutique', item.id);
   [pending] = await syncOutbox.listPending(item.storeId);
   assert.equal(pending.id, item.id);
+});
+
+
+test('uses capped exponential backoff for repeated synchronization failures', () => {
+  assert.equal(getSyncRetryDelayMs(1), 2_000);
+  assert.equal(getSyncRetryDelayMs(2), 4_000);
+  assert.equal(getSyncRetryDelayMs(3), 8_000);
+  assert.equal(getSyncRetryDelayMs(20), 15 * 60 * 1_000);
+  assert.throws(() => getSyncRetryDelayMs(0), /tentative/);
 });
