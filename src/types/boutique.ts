@@ -274,6 +274,9 @@ export interface BoutiqueSettings {
   taxEnabled: boolean;
   receiptFooterMessage: string;
   cashierName: string;
-  adminPin: string; // PIN to enter Admin mode (default 1234)
+  /** Legacy plaintext PIN field; always empty after security migration. */
+  adminPin: string;
+  /** Salted local verifier; tenant admin PINs remain in the cloud service. */
+  adminPinVerifier?: AdminPinVerifier;
   logo?: string; // base64 data URL or image path
 }
