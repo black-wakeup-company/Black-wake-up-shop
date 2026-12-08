@@ -12,10 +12,18 @@ const job = (overrides = {}) => ({
   createdAt: '2026-11-10T12:00:00.000Z', attempts: 0, ...overrides
 });
 const harness = (jobs, apply = async () => {}, getActor = async () => actor()) => {
-  const state = { pending: [...jobs], failures: [], acknowledged: [] };
+  const state = { pending: [...jobs], failures: [], conflicts: [], acknowledged: [] };
   const outbox = {
     async listPending(storeId) { return state.pending.filter(item => item.storeId === storeId); },
     async recordFailure(storeId, id, error) { state.failures.push({ storeId, id, message: String(error) }); },
+    async recordConflict(storeId, id, error) {
+      state.conflicts.push({ storeId, id, message: String(error) });
+      state.pending = state.pending.map(item => item.id === id ? { ...item, blocked: true } : item);
+    },
+    async recordConflict(storeId, id, error) {
+      state.conflicts.push({ storeId, id, message: String(error) });
+      state.pending = state.pending.map(item => item.id === id ? { ...item, blocked: true } : item);
+    },
     async acknowledge(storeId, id) {
       state.acknowledged.push({ storeId, id });
       state.pending = state.pending.filter(item => !(item.storeId === storeId && item.id === id));
@@ -28,7 +36,7 @@ test('applies and acknowledges a permitted mutation only after adapter success',
   const seen = [];
   const { state, coordinator } = harness([job()], async (mutation, currentActor) => seen.push([mutation.id, currentActor.uid]));
   const result = await coordinator.synchronize('store-1');
-  assert.deepEqual(result, { processed: 1, acknowledged: 1, failed: 0, skipped: 0 });
+  assert.deepEqual(result, { processed: 1, acknowledged: 1, failed: 0, skipped: 0, conflicts: 0 });
   assert.deepEqual(seen, [['job-1', 'owner-1']]);
   assert.equal(state.pending.length, 0);
 });
@@ -39,6 +47,29 @@ test('retains a mutation when remote adapter fails', async () => {
   assert.equal(result.failed, 1);
   assert.equal(state.pending.length, 1);
   assert.match(state.failures[0].message, /network down/);
+});
+
+test('blocks stale revision conflicts instead of retrying them forever', async () => {
+  let writes = 0;
+  const staleUpdate = job({
+    operation: 'update',
+    expectedRevision: 1,
+    payload: { id: 'product-1', name: 'Stale edit' }
+  });
+  const { state, coordinator } = harness([staleUpdate], async () => {
+    writes += 1;
+    throw new Error('Conflit de révision : version distante 2, version attendue 1.');
+  });
+  const first = await coordinator.synchronize('store-1');
+  assert.equal(first.failed, 1);
+  assert.equal(first.conflicts, 1);
+  assert.equal(state.conflicts.length, 1);
+  assert.equal(state.pending[0].blocked, true);
+
+  const second = await coordinator.synchronize('store-1');
+  assert.equal(second.processed, 0);
+  assert.equal(second.skipped, 1);
+  assert.equal(writes, 1);
 });
 
 test('refuses unverified, inactive, or cross-store actors before writing', async () => {
@@ -161,7 +192,7 @@ test('does not retry a failed mutation before its persisted retry time', async (
   const deferred = job({ nextAttemptAt: new Date(Date.now() + 60_000).toISOString() });
   const { state, coordinator } = harness([deferred], async () => { writes += 1; });
   const result = await coordinator.synchronize('store-1');
-  assert.deepEqual(result, { processed: 0, acknowledged: 0, failed: 0, skipped: 1 });
+  assert.deepEqual(result, { processed: 0, acknowledged: 0, failed: 0, skipped: 1, conflicts: 0 });
   assert.equal(writes, 0);
   assert.equal(state.pending.length, 1);
 });
