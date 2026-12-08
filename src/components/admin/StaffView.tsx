@@ -48,33 +48,45 @@ export const StaffView: React.FC = () => {
     setIsAddEditOpen(true);
   };
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formName.trim()) {
       showToast('Le nom du caissier est requis', 'warning');
+      return;
+    }
+    if (!editingCashier && !/^\d{4}$/.test(formPin)) {
+      showToast('Un nouveau caissier doit avoir un PIN de 4 chiffres.', 'warning');
+      return;
+    }
+    if (formPin && !/^\d{4}$/.test(formPin)) {
+      showToast('Le PIN caissier doit contenir exactement 4 chiffres.', 'warning');
       return;
     }
 
     const colors = ['bg-emerald-600', 'bg-sky-600', 'bg-violet-600', 'bg-amber-600', 'bg-rose-600'];
     const randomColor = colors[Math.floor(Math.random() * colors.length)];
 
-    if (editingCashier) {
-      updateCashier(editingCashier.id, {
-        name: formName.trim(),
-        pin: formPin.trim(),
-        role: formRole
-      });
-    } else {
-      addCashier({
-        name: formName.trim(),
-        pin: formPin.trim(),
-        role: formRole,
-        active: true,
-        avatarColor: randomColor
-      });
+    try {
+      if (editingCashier) {
+        await updateCashier(editingCashier.id, {
+          name: formName.trim(),
+          ...(formPin ? { pin: formPin } : {}),
+          role: formRole
+        });
+      } else {
+        await addCashier({
+          name: formName.trim(),
+          pin: formPin,
+          role: formRole,
+          active: true,
+          avatarColor: randomColor
+        });
+      }
+      setIsAddEditOpen(false);
+      setFormPin('');
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Impossible d’enregistrer le compte caissier.', 'error');
     }
-
-    setIsAddEditOpen(false);
   };
 
   const handleSaveMasterPin = async (e: React.FormEvent) => {
@@ -297,8 +309,8 @@ export const StaffView: React.FC = () => {
                   inputMode="numeric"
                   autoComplete="new-password"
                   maxLength={4}
-                  required
-                  placeholder="Saisir 4 chiffres"
+                  required={!editingCashier}
+                  placeholder={editingCashier ? 'Vide = conserver le PIN actuel' : 'Saisir 4 chiffres'}
                   value={formPin}
                   onChange={(e) => setFormPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
                   className="w-full text-xs font-mono font-bold px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-slate-900"
@@ -329,7 +341,7 @@ export const StaffView: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  disabled={!formName.trim() || !/^\d{4}$/.test(formPin)}
+                  disabled={!formName.trim() || (editingCashier ? Boolean(formPin) && !/^\d{4}$/.test(formPin) : !/^\d{4}$/.test(formPin))}
                   className="px-4 py-1.5 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-lg disabled:opacity-50"
                 >
                   Enregistrer
