@@ -52,6 +52,7 @@ export interface SyncResult {
 
 const permissions: Record<SyncEntity, Record<SyncOperation, SyncRole[]>> = {
   products: { create: ['owner', 'manager'], update: ['owner', 'manager'], delete: ['owner', 'manager'] },
+  suppliers: { create: ['owner', 'manager'], update: ['owner', 'manager'], delete: [] },
   customers: { create: ['owner', 'manager', 'cashier'], update: ['owner', 'manager', 'cashier'], delete: ['owner', 'manager'] },
   sales: { create: ['owner', 'manager', 'cashier'], update: ['owner', 'manager'], delete: ['owner'] },
   expenses: { create: ['owner', 'manager'], update: ['owner', 'manager'], delete: ['owner'] },
