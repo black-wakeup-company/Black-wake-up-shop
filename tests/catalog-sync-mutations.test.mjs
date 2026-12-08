@@ -4,6 +4,7 @@ import { buildCatalogCreateMutation, buildCatalogUpdateMutation } from '../src/s
 
 const product = { id: 'prod-1', name: 'Riz', createdAt: '2026-12-08T08:00:00.000Z' };
 const customer = { id: 'cust-1', name: 'Client', createdAt: '2026-12-08T08:01:00.000Z' };
+const supplier = { id: 'supplier-1', name: 'Grossiste', active: true, createdAt: '2026-12-08T08:02:00.000Z' };
 
 test('builds a stable create intent for a product', () => {
   const mutation = buildCatalogCreateMutation('store-1', 'products', product);
@@ -50,4 +51,18 @@ test('rejects invalid expected revision for catalog updates', () => {
   assert.throws(() => buildCatalogUpdateMutation('store-1', 'products', product, -1, product));
   assert.throws(() => buildCatalogUpdateMutation('store-1', 'customers', customer, 1.5, customer));
   assert.throws(() => buildCatalogUpdateMutation('store-1', 'customers', customer, 0, { ...customer, revision: 2 }), /état de référence/);
+});
+
+test('builds create and revision-aware update intents for suppliers', () => {
+  const created = buildCatalogCreateMutation('store-1', 'suppliers', supplier);
+  assert.equal(created.entity, 'suppliers');
+  assert.equal(created.documentId, supplier.id);
+  assert.deepEqual(created.payload, supplier);
+
+  const updatedRecord = { ...supplier, name: 'Grossiste modifié', revision: 1 };
+  const updated = buildCatalogUpdateMutation('store-1', 'suppliers', updatedRecord, 0, supplier);
+  assert.equal(updated.entity, 'suppliers');
+  assert.equal(updated.expectedRevision, 0);
+  assert.deepEqual(updated.basePayload, supplier);
+  assert.deepEqual(updated.payload, updatedRecord);
 });
