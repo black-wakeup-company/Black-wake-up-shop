@@ -54,3 +54,21 @@ test('malformed legacy PIN fails migration instead of being silently discarded',
     /PIN caissier est invalide/
   );
 });
+
+test('malformed stored verifier is rejected', async () => {
+  await assert.rejects(
+    migrateCashierPin({
+      id: 'c-5',
+      name: 'Mireille',
+      pinVerifier: {
+        algorithm: 'PLAINTEXT',
+        iterations: 1,
+        salt: 'bad',
+        hash: 'bad'
+      },
+      role: 'caissier',
+      active: true
+    }),
+    /vérificateur PIN du caissier est invalide/
+  );
+});
