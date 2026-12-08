@@ -9,6 +9,7 @@ import { createSyncCoordinator } from '../services/syncCoordinator';
 import { createFirebaseSyncAdapter } from '../services/firebaseSyncAdapter';
 import { startSyncNetworkMonitor } from '../services/syncNetworkMonitor';
 import { syncOutbox } from '../services/syncOutbox';
+import { buildCatalogCreateMutation } from '../services/catalogSyncMutations';
 import { buildSaleSyncMutations } from '../services/saleSyncMutations';
 import { createAdminPinVerifier, verifyAdminPin } from '../utils/adminPinCrypto';
 import { migrateCashierPin, verifyCashierPin } from '../utils/cashierPin';
@@ -866,6 +867,10 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
       createdAt: new Date().toISOString()
     };
     setProducts((prev) => [newProduct, ...prev]);
+    if (isTenant && storeId) {
+      void syncOutbox.enqueue(buildCatalogCreateMutation(storeId, 'products', newProduct))
+        .catch(() => showToast('Article enregistré localement ; synchronisation distante en attente de mise en file.', 'warning'));
+    }
     showToast(`Article "${newProduct.name}" ajouté avec succès`, 'success');
   };
 
@@ -1055,6 +1060,10 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
       createdAt: new Date().toISOString()
     };
     setCustomers((prev) => [newCust, ...prev]);
+    if (isTenant && storeId) {
+      void syncOutbox.enqueue(buildCatalogCreateMutation(storeId, 'customers', newCust))
+        .catch(() => showToast('Client enregistré localement ; synchronisation distante en attente de mise en file.', 'warning'));
+    }
     showToast(`Client "${newCust.name}" enregistré`, 'success');
     return newCust;
   };
