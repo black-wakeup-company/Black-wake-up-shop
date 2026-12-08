@@ -902,7 +902,7 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
     );
     if (isTenant && storeId) {
       void syncOutbox.enqueue(buildCatalogUpdateMutation(
-        storeId, 'products', updatedProduct, expectedRevision
+        storeId, 'products', updatedProduct, expectedRevision, current
       )).then(() => requestSyncNow()).catch(() => showToast(
         'Modification conservée localement ; synchronisation en attente de mise en file.',
         'warning'
@@ -1107,7 +1107,7 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
     if (selectedCustomer?.id === id) setSelectedCustomer(updatedCustomer);
     if (isTenant && storeId) {
       void syncOutbox.enqueue(buildCatalogUpdateMutation(
-        storeId, 'customers', updatedCustomer, expectedRevision
+        storeId, 'customers', updatedCustomer, expectedRevision, current
       )).then(() => requestSyncNow()).catch(() => showToast(
         'Modification conservée localement ; synchronisation en attente de mise en file.',
         'warning'
