@@ -17,13 +17,13 @@ test('enqueueCompletedSale durably records the sale and its stock event as one b
     discountTotal: 0,
     taxTotal: 0,
     total: 16,
-    paymentMethod: 'especes' as const,
-    paidInCurrency: 'FC' as const,
+    paymentMethod: 'especes',
+    paidInCurrency: 'FC',
     exchangeRateUsed: 2850,
     amountReceived: 20,
     changeGiven: 4,
-    changeCurrency: 'FC' as const,
-    status: 'complete' as const
+    changeCurrency: 'FC',
+    status: 'complete'
   };
 
   const count = await enqueueCompletedSale(sale, { storeId, actorUid: 'cashier-1' });
