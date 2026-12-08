@@ -670,3 +670,34 @@ test('invitation acceptance rejects a mismatched email and owner-forged activati
   const unchanged = await getDoc(invitationRef);
   assert.equal(unchanged.data().status, 'pending');
 });
+
+test('cross-tenant collection queries and writes are denied, not only direct document reads', async () => {
+  const ownerDb = dbFor(ownerUid);
+  const otherStoreProduct = doc(ownerDb, 'stores', otherOwnerUid, 'products', 'foreign-product');
+
+  await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), 'stores', otherOwnerUid, 'products', 'foreign-product'), {
+      id: 'foreign-product', name: 'Private inventory'
+    });
+  });
+
+  await assertFails(getDocs(collection(ownerDb, 'stores', otherOwnerUid, 'products')));
+  await assertFails(updateDoc(otherStoreProduct, { name: 'Tampered' }));
+  await assertFails(deleteDoc(otherStoreProduct));
+  await assertFails(getDocs(collection(ownerDb, 'stores')));
+});
+
+test('employees cannot enumerate another boutique or enumerate their own membership directory', async () => {
+  const employeeDb = dbFor(managerUid);
+
+  await assertFails(getDocs(collection(employeeDb, 'stores', otherOwnerUid, 'members')));
+  await assertFails(getDocs(collection(employeeDb, 'stores', storeId, 'members')));
+  await assertFails(getDocs(collection(employeeDb, 'stores', otherOwnerUid, 'products')));
+});
+
+test('an owner cannot use a collection query to enumerate another boutique', async () => {
+  const otherOwnerDb = dbFor(otherOwnerUid);
+
+  await assertFails(getDocs(collection(otherOwnerDb, 'stores', storeId, 'products')));
+  await assertFails(getDocs(collection(otherOwnerDb, 'stores', storeId, 'members')));
+});
