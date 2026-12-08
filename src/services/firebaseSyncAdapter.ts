@@ -98,7 +98,7 @@ export const createFirebaseSyncAdapter = (database: Firestore = db): SyncAdapter
       && (mutation.entity === 'products' || mutation.entity === 'customers' || mutation.entity === 'suppliers');
     if (mutation.operation !== 'create' && !isCatalogUpdate) {
       throw new Error(
-        'Synchronisation bloquée : seules les créations et les modifications versionnées de produits/clients sont autorisées.'
+        'Synchronisation bloquée : seules les créations et les modifications versionnées de produits, clients et fournisseurs sont autorisées.'
       );
     }
 
