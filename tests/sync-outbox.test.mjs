@@ -99,3 +99,61 @@ test('uses capped exponential backoff for repeated synchronization failures', ()
   assert.equal(getSyncRetryDelayMs(20), 15 * 60 * 1_000);
   assert.throws(() => getSyncRetryDelayMs(0), /tentative/);
 });
+
+
+test('enqueueBatch persists all sale intents atomically and replays the same batch safely', async () => {
+  const storeId = `boutique-batch-${Math.random().toString(36).slice(2)}`;
+  const sale = mutation({
+    id: 'sale-create:batch-1',
+    storeId,
+    entity: 'sales',
+    documentId: 'sale-sync-batch-1',
+    payload: { id: 'VTE-2026-0099', syncId: 'sale-sync-batch-1' }
+  });
+  const movement = mutation({
+    id: 'stock-create:movement-batch-1',
+    storeId,
+    entity: 'stockMovements',
+    operation: 'create',
+    documentId: 'movement-batch-1',
+    payload: { id: 'movement-batch-1', productId: 'p-1', quantityDelta: -2 }
+  });
+
+  await syncOutbox.enqueueBatch([sale, movement]);
+  await syncOutbox.enqueueBatch([sale, movement]);
+  const pending = await syncOutbox.listPending(storeId);
+  assert.equal(pending.length, 2);
+  assert.deepEqual(new Set(pending.map(item => item.id)), new Set([sale.id, movement.id]));
+});
+
+test('enqueueBatch rolls back the entire batch when one idempotency key conflicts', async () => {
+  const storeId = `boutique-atomic-${Math.random().toString(36).slice(2)}`;
+  const existing = mutation({
+    id: 'stock-create:existing',
+    storeId,
+    entity: 'stockMovements',
+    operation: 'create',
+    documentId: 'movement-existing',
+    payload: { id: 'movement-existing', productId: 'p-1', quantityDelta: -1 }
+  });
+  await syncOutbox.enqueue(existing);
+
+  const newSale = mutation({
+    id: 'sale-create:atomic',
+    storeId,
+    entity: 'sales',
+    documentId: 'sale-sync-atomic',
+    payload: { id: 'VTE-2026-0100', syncId: 'sale-sync-atomic' }
+  });
+  const conflictingMovement = {
+    ...existing,
+    payload: { id: 'movement-existing', productId: 'p-1', quantityDelta: -9 }
+  };
+
+  await assert.rejects(
+    syncOutbox.enqueueBatch([newSale, conflictingMovement]),
+    /clé d’idempotence/
+  );
+  const pending = await syncOutbox.listPending(storeId);
+  assert.deepEqual(pending.map(item => item.id), [existing.id]);
+});
