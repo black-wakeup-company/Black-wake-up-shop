@@ -53,6 +53,9 @@ jobs:
       - name: Tenant settings profile consistency tests
         run: npm run test:tenant-settings
 
+      - name: Cashier PIN migration and verification tests
+        run: npm run test:cashier-pin
+
       - name: Firestore rules emulator tests
         run: npm run test:rules
 
