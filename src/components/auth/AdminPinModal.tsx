@@ -9,7 +9,7 @@ interface AdminPinModalProps {
 }
 
 export const AdminPinModal: React.FC<AdminPinModalProps> = ({ isOpen, onClose, onSuccess }) => {
-  const { unlockAdmin, needsAdminPinSetup } = useBoutique();
+  const { unlockAdmin, needsAdminPinSetup, activeCashier } = useBoutique();
   const [pin, setPin] = useState('');
   const [error, setError] = useState(false);
 
@@ -72,9 +72,11 @@ export const AdminPinModal: React.FC<AdminPinModalProps> = ({ isOpen, onClose, o
 
         <h3 className="font-bold text-base text-slate-900">Espace Administration</h3>
         <p className="text-xs text-slate-500 mt-1">
-          {needsAdminPinSetup
-            ? 'Première utilisation : choisissez un code à 4 chiffres. Il deviendra votre PIN administrateur.'
-            : 'Saisissez votre code PIN administrateur'}
+          {activeCashier?.role === 'admin'
+            ? 'Administrateur connecté : utilisez votre PIN personnel ou le PIN principal du propriétaire.'
+            : needsAdminPinSetup
+              ? 'Première utilisation : choisissez un code à 4 chiffres. Il deviendra votre PIN administrateur.'
+              : 'Saisissez le PIN principal du propriétaire'}
         </p>
 
         {/* PIN Dots */}
