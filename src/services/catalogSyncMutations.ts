@@ -3,7 +3,7 @@ import type { PendingSyncMutation } from './syncOutbox';
 
 type SyncableNewRecord = Product | Customer | Supplier;
 
-/** Builds a create-only outbox intent for a newly created product or customer. */
+/** Builds a create-only outbox intent for a newly created product, customer, or supplier. */
 export const buildCatalogCreateMutation = (
   storeId: string,
   entity: 'products' | 'customers' | 'suppliers',
@@ -34,7 +34,7 @@ export const buildCatalogCreateMutation = (
 /** Builds a revision-checked update intent; revision zero supports legacy documents. */
 export const buildCatalogUpdateMutation = (
   storeId: string,
-  entity: 'products' | 'customers',
+  entity: 'products' | 'customers' | 'suppliers',
   record: SyncableNewRecord,
   expectedRevision: number,
   baseRecord: SyncableNewRecord
