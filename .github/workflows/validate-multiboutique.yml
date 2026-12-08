@@ -56,6 +56,9 @@ jobs:
       - name: Cashier PIN migration and verification tests
         run: npm run test:cashier-pin
 
+      - name: Staff access control tests
+        run: npm run test:access-control
+
       - name: Firestore rules emulator tests
         run: npm run test:rules
 
