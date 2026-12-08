@@ -320,6 +320,38 @@ export const syncOutbox = {
     });
   },
 
+  /** Returns only blocked mutations belonging to the requested boutique. */
+  async listBlocked(storeId: string): Promise<PendingSyncMutation[]> {
+    if (!storeId.trim() || storeId.includes('/')) throw new Error('Identifiant de boutique invalide.');
+    const pending = await this.listPending(storeId);
+    return pending.filter(item => item.blocked === true);
+  },
+
+  /**
+   * Explicitly discards a blocked local intent. This never changes remote data;
+   * callers must obtain a deliberate user decision before invoking it.
+   */
+  async discardConflict(storeId: string, id: string): Promise<boolean> {
+    if (!storeId.trim() || storeId.includes('/')) throw new Error('Identifiant de boutique invalide.');
+    const database = await openDatabase();
+    return new Promise((resolve, reject) => {
+      const transaction = database.transaction(STORE_NAME, 'readwrite');
+      const store = transaction.objectStore(STORE_NAME);
+      const request = store.get(id);
+      let discarded = false;
+      request.onsuccess = () => {
+        const item = request.result as PendingSyncMutation | undefined;
+        if (item && item.storeId === storeId && item.blocked === true) {
+          store.delete(id);
+          discarded = true;
+        }
+      };
+      transaction.oncomplete = () => resolve(discarded);
+      transaction.onerror = () => reject(transaction.error ?? new Error('Impossible de clôturer le conflit.'));
+      transaction.onabort = () => reject(transaction.error ?? new Error('Clôture du conflit annulée.'));
+    });
+  },
+
   async recordConflict(storeId: string, id: string, error: unknown): Promise<void> {
     const database = await openDatabase();
     await new Promise<void>((resolve, reject) => {
