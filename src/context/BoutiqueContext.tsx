@@ -11,6 +11,7 @@ import { requestSyncNow, startSyncNetworkMonitor } from '../services/syncNetwork
 import { syncOutbox } from '../services/syncOutbox';
 import { purchaseReceiptJournal } from '../services/purchaseReceiptJournal';
 import { planPurchaseReceipt } from '../services/purchaseReceiptPlanner';
+import { planPurchaseOrder, PurchaseOrderLineInput } from '../services/purchaseOrderPlanner';
 import { buildCatalogCreateMutation, buildCatalogUpdateMutation } from '../services/catalogSyncMutations';
 import { buildSaleSyncMutations } from '../services/saleSyncMutations';
 import { createAdminPinVerifier, verifyAdminPin } from '../utils/adminPinCrypto';
@@ -134,6 +135,7 @@ interface BoutiqueContextType {
   updateSupplier: (id: string, fields: Partial<Supplier>) => void;
   archiveSupplier: (id: string) => void;
   purchaseOrders: PurchaseOrder[];
+  createPurchaseOrder: (input: { supplierId: string; lines: PurchaseOrderLineInput[]; currency: 'FC' | 'USD'; exchangeRateUsed: number; expectedDate?: string; notes?: string }) => PurchaseOrder | null;
   purchaseReceipts: PurchaseReceipt[];
   receivePurchaseOrder: (input: { orderId: string; quantities: Record<string, number>; notes?: string }) => Promise<PurchaseReceipt | null>;
   supplierPayments: SupplierPayment[];
@@ -1101,6 +1103,52 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
     updateSupplier(id, { active: false });
   };
 
+  const createPurchaseOrder = (input: {
+    supplierId: string;
+    lines: PurchaseOrderLineInput[];
+    currency: 'FC' | 'USD';
+    exchangeRateUsed: number;
+    expectedDate?: string;
+    notes?: string;
+  }): PurchaseOrder | null => {
+    if (!requireAdminAccess('suppliers:manage', 'la création d’une commande fournisseur')) return null;
+    if (!saleRecoveryReady) {
+      showToast('Récupération des données en cours. Réessayez dans un instant.', 'warning');
+      return null;
+    }
+    const supplier = suppliers.find((item) => item.id === input.supplierId && item.active);
+    if (!supplier) {
+      showToast('Sélectionnez un fournisseur actif.', 'warning');
+      return null;
+    }
+    const randomId = () => typeof crypto !== 'undefined' && 'randomUUID' in crypto
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    try {
+      const now = new Date().toISOString();
+      const order = planPurchaseOrder({
+        ...input,
+        supplier,
+        products,
+        orderId: `PO-${randomId()}`,
+        orderDate: now,
+        createdAt: now,
+        createdBy: activeCashier.id
+      });
+      const nextOrders = [order, ...purchaseOrders];
+      localStorage.setItem(storageKey('PURCHASE_ORDERS'), JSON.stringify(nextOrders));
+      setPurchaseOrders(nextOrders);
+      showToast(`Commande ${order.id} créée : ${order.total.toLocaleString('fr-FR')} ${order.currency}.`, 'success');
+      if (isTenant) {
+        showToast('Commande conservée sur cet appareil. Sa synchronisation cloud n’est pas encore activée.', 'warning');
+      }
+      return order;
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Impossible de créer la commande fournisseur.', 'error');
+      return null;
+    }
+  };
+
   /**
    * Applies a supplier delivery as one recoverable local aggregate.
    * The journal is durable before local collections are changed.
@@ -1861,6 +1909,7 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
         updateSupplier,
         archiveSupplier,
         purchaseOrders,
+        createPurchaseOrder,
         purchaseReceipts,
         receivePurchaseOrder,
         supplierPayments,
