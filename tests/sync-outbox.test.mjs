@@ -54,6 +54,20 @@ test('persists a permanent conflict as blocked and retains its diagnostic', asyn
   assert.equal(blocked.nextAttemptAt, undefined);
 });
 
+test('lists blocked conflicts by boutique and only discards an explicitly blocked local intent', async () => {
+  const blocked = mutation({ id: 'blocked-conflict', blocked: true, lastError: 'Conflit de révision' });
+  const ordinary = mutation({ id: 'ordinary-pending' });
+  const otherStore = mutation({ id: 'other-store-blocked', blocked: true });
+  await syncOutbox.enqueueBatch([blocked, ordinary, otherStore]);
+  assert.deepEqual(await syncOutbox.listBlocked(blocked.storeId), [blocked]);
+  assert.deepEqual(await syncOutbox.listBlocked(otherStore.storeId), [otherStore]);
+  assert.equal(await syncOutbox.discardConflict(blocked.storeId, ordinary.id), false);
+  assert.equal(await syncOutbox.discardConflict(otherStore.storeId, blocked.id), false);
+  assert.equal(await syncOutbox.discardConflict(blocked.storeId, blocked.id), true);
+  assert.deepEqual(await syncOutbox.listBlocked(blocked.storeId), []);
+  assert.equal((await syncOutbox.listPending(blocked.storeId)).some(item => item.id === ordinary.id), true);
+});
+
 test('records failures and removes a job only after acknowledgement', async () => {
   const item = mutation();
   await syncOutbox.enqueue(item);
