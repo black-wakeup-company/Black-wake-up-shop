@@ -4,6 +4,8 @@ import { mergeRestoredSettings } from '../utils/mergeRestoredSettings';
 import { mergeTenantSettings } from '../utils/mergeTenantSettings';
 import { verifyStoreAdminPin, saveStoreAdminPin } from '../services/adminPinService';
 import { auth } from '../services/firebase';
+import { createAdminPinVerifier, verifyAdminPin } from '../utils/adminPinCrypto';
+import { migrateCashierPin, verifyCashierPin } from '../utils/cashierPin';
 import {
   Product,
   CartItem,
@@ -43,6 +45,7 @@ interface BoutiqueContextType {
   setWorkspaceMode: (mode: WorkspaceMode) => void;
   isAdminUnlocked: boolean;
   unlockAdmin: (pin: string) => Promise<boolean>;
+  needsAdminPinSetup: boolean;
   setAdminPin: (pin: string) => Promise<void>;
   lockAdmin: () => void;
 
@@ -64,8 +67,8 @@ interface BoutiqueContextType {
   cashiers: Cashier[];
   activeCashier: Cashier;
   setActiveCashier: (c: Cashier) => void;
-  addCashier: (c: Omit<Cashier, 'id'>) => void;
-  updateCashier: (id: string, c: Partial<Cashier>) => void;
+  addCashier: (c: Omit<Cashier, 'id' | 'pinVerifier'> & { pin: string }) => Promise<void>;
+  updateCashier: (id: string, c: Partial<Omit<Cashier, 'pinVerifier'>>) => Promise<void>;
   deleteCashier: (id: string) => void;
 
   // Products
@@ -135,7 +138,7 @@ interface BoutiqueContextType {
   formatMoney: (amount: number, currencyOverride?: 'FC' | 'USD') => string;
   exportDatabaseJSON: () => void;
   getDatabaseSnapshotJSON: () => string;
-  importDatabaseJSON: (jsonData: string) => boolean;
+  importDatabaseJSON: (jsonData: string) => Promise<boolean>;
   resetAllData: () => void;
 
   // Feedback Notifications
@@ -182,7 +185,6 @@ const createEmptySettings = (): BoutiqueSettings => ({
 const createOwnerCashier = (storeId: string): Cashier => ({
   id: `owner-${storeId}`,
   name: 'Propriétaire',
-  pin: '',
   role: 'admin',
   active: true,
   avatarColor: 'bg-emerald-600'
@@ -229,16 +231,18 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
   };
 
   const unlockScreen = async (pin: string): Promise<boolean> => {
+    if (!securityReady) return false;
     const cleanPin = pin.trim();
-    const cashierPin = activeCashier?.pin || (isTenant ? '' : '0000');
-    const isCashierPin = Boolean(cashierPin && cleanPin === cashierPin);
+    const isCashierPin = await verifyCashierPin(cleanPin, activeCashier).catch(() => false);
     const adminPinValid = isCashierPin
       ? false
       : isTenant && storeId && auth.currentUser
         ? await verifyStoreAdminPin(auth.currentUser, storeId, cleanPin).catch(() => false)
-        : !isTenant && cleanPin === (settings.adminPin || '1234');
+        : !isTenant && settings.adminPinVerifier
+          ? await verifyAdminPin(cleanPin, settings.adminPinVerifier).catch(() => false)
+          : false;
 
-    if (isCashierPin || adminPinValid || (!isTenant && cleanPin === '0000')) {
+    if (isCashierPin || adminPinValid) {
       setIsScreenLocked(false);
       try {
         localStorage.setItem(storageKey('WORKSPACE_MODE') + ':locked', 'false');
@@ -280,9 +284,8 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
       const saved = localStorage.getItem(storageKey('ACTIVE_CASHIER'));
       if (saved) {
         const parsed = JSON.parse(saved);
-        const match = isTenant && storeId
-          ? (parsed.id === `owner-${storeId}` ? createOwnerCashier(storeId) : undefined)
-          : DEFAULT_CASHIERS.find((c) => c.id === parsed.id);
+        const match = cashiers.find((cashier) => cashier.id === parsed.id)
+          || (isTenant && storeId && parsed.id === `owner-${storeId}` ? createOwnerCashier(storeId) : undefined);
         if (match) return match;
       }
       return isTenant && storeId ? createOwnerCashier(storeId) : DEFAULT_CASHIERS[0];
@@ -394,6 +397,8 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
     }
   });
 
+  const [securityReady, setSecurityReady] = useState(false);
+
   // Cash Session
   const [cashSession, setCashSession] = useState<CashSession>(() => {
     try {
@@ -431,6 +436,49 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
     setToasts((prev) => prev.filter((t) => t.id !== id));
   };
 
+  // Migrate legacy plaintext PINs before any security-sensitive state is persisted.
+  useEffect(() => {
+    let cancelled = false;
+
+    const migrateSecurityState = async () => {
+      try {
+        const securedCashiers: Cashier[] = [];
+        for (const cashier of cashiers) {
+          securedCashiers.push(await migrateCashierPin(cashier) as Cashier);
+        }
+
+        let securedSettings = settings;
+        if (securedSettings.adminPin) {
+          if (!isTenant && !securedSettings.adminPinVerifier) {
+            const verifier = await createAdminPinVerifier(securedSettings.adminPin);
+            securedSettings = { ...securedSettings, adminPin: '', adminPinVerifier: verifier };
+          } else {
+            securedSettings = { ...securedSettings, adminPin: '' };
+          }
+        }
+
+        if (cancelled) return;
+        setCashiers(securedCashiers);
+        setSettings(securedSettings);
+        setActiveCashierState((current) =>
+          securedCashiers.find((cashier) => cashier.id === current.id) || securedCashiers[0] || current
+        );
+        setSecurityReady(true);
+      } catch (error) {
+        console.error('Échec de la migration sécurisée des PIN.', error);
+        showToast(
+          'Migration des PIN impossible. Les données locales ont été conservées ; rechargez l’application et réessayez.',
+          'error'
+        );
+      }
+    };
+
+    void migrateSecurityState();
+    return () => { cancelled = true; };
+    // This migration intentionally runs once against the records loaded at provider startup.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // Sync state to local storage
   useEffect(() => {
     try {
@@ -441,20 +489,24 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
   }, [workspaceMode]);
 
   useEffect(() => {
+    if (!securityReady) return;
     try {
-      localStorage.setItem(storageKey('CASHIERS'), JSON.stringify(cashiers));
+      const safeCashiers = cashiers.map(({ pin: _legacyPin, ...cashier }) => cashier);
+      localStorage.setItem(storageKey('CASHIERS'), JSON.stringify(safeCashiers));
     } catch (e) {
       console.warn('Storage error', e);
     }
-  }, [cashiers]);
+  }, [cashiers, securityReady]);
 
   useEffect(() => {
+    if (!securityReady) return;
     try {
-      localStorage.setItem(storageKey('ACTIVE_CASHIER'), JSON.stringify(activeCashier));
+      const { pin: _legacyPin, ...safeActiveCashier } = activeCashier;
+      localStorage.setItem(storageKey('ACTIVE_CASHIER'), JSON.stringify(safeActiveCashier));
     } catch (e) {
       console.warn('Storage error', e);
     }
-  }, [activeCashier]);
+  }, [activeCashier, securityReady]);
 
   useEffect(() => {
     try {
@@ -537,12 +589,13 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
   }, [supplierLedgerEntries]);
 
   useEffect(() => {
+    if (!securityReady) return;
     try {
-      localStorage.setItem(storageKey('SETTINGS'), JSON.stringify(settings));
+      localStorage.setItem(storageKey('SETTINGS'), JSON.stringify({ ...settings, adminPin: '' }));
     } catch (e) {
       console.warn('LocalStorage error saving settings', e);
     }
-  }, [settings]);
+  }, [settings, securityReady]);
 
   useEffect(() => {
     try {
@@ -561,19 +614,35 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
     setWorkspaceModeState(mode);
   };
 
+  const needsAdminPinSetup = !isTenant && !settings.adminPinVerifier;
+
   const unlockAdmin = async (pin: string): Promise<boolean> => {
-    const validPin = isTenant && storeId && auth.currentUser
-      ? await verifyStoreAdminPin(auth.currentUser, storeId, pin.trim()).catch(() => false)
-      : !isTenant && pin.trim() === (settings.adminPin || '1234');
+    if (!/^\d{4}$/.test(pin.trim())) {
+      showToast('Le PIN doit contenir exactement 4 chiffres', 'warning');
+      return false;
+    }
+
+    let validPin = false;
+    if (isTenant && storeId && auth.currentUser) {
+      validPin = await verifyStoreAdminPin(auth.currentUser, storeId, pin.trim()).catch(() => false);
+    } else if (settings.adminPinVerifier) {
+      validPin = await verifyAdminPin(pin.trim(), settings.adminPinVerifier).catch(() => false);
+    } else if (!isTenant) {
+      // First local-mode access enrolls the PIN chosen in the keypad; no shared default exists.
+      const verifier = await createAdminPinVerifier(pin.trim());
+      setSettings((prev) => ({ ...prev, adminPin: '', adminPinVerifier: verifier }));
+      validPin = true;
+      showToast('Votre PIN administrateur personnel vient d’être configuré.', 'success');
+    }
+
     if (validPin) {
       setIsAdminUnlocked(true);
       setWorkspaceModeState('admin');
       showToast('Espace Administration déverrouillé avec succès', 'success');
       return true;
-    } else {
-      showToast('Code PIN administrateur incorrect', 'error');
-      return false;
     }
+    showToast('Code PIN administrateur incorrect', 'error');
+    return false;
   };
 
   const lockAdmin = () => {
@@ -584,25 +653,43 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
 
   // Cashiers / Staff
   const setActiveCashier = (c: Cashier) => {
-    setActiveCashierState(c);
-    showToast(`Caissier actif : ${c.name}`, 'info');
+    const secureCashier = cashiers.find((cashier) => cashier.id === c.id) || c;
+    setActiveCashierState(secureCashier);
+    showToast(`Caissier actif : ${secureCashier.name}`, 'info');
   };
 
-  const addCashier = (cData: Omit<Cashier, 'id'>) => {
+  const addCashier = async (cData: Omit<Cashier, 'id' | 'pinVerifier'> & { pin: string }): Promise<void> => {
+    if (!securityReady) throw new Error('La sécurité locale est encore en cours de préparation.');
+    if (!/^\d{4}$/.test(cData.pin)) {
+      throw new Error('Le PIN caissier doit contenir exactement 4 chiffres.');
+    }
+    const { pin, ...cashierData } = cData;
+    const pinVerifier = await createAdminPinVerifier(pin);
     const newCashier: Cashier = {
-      ...cData,
+      ...cashierData,
+      pinVerifier,
       id: 'csh-' + Date.now()
     };
     setCashiers((prev) => [...prev, newCashier]);
     showToast(`Compte caissier "${newCashier.name}" créé`, 'success');
   };
 
-  const updateCashier = (id: string, cData: Partial<Cashier>) => {
-    setCashiers((prev) =>
-      prev.map((c) => (c.id === id ? { ...c, ...cData } : c))
-    );
+  const updateCashier = async (id: string, cData: Partial<Omit<Cashier, 'pinVerifier'>>): Promise<void> => {
+    if (!securityReady) throw new Error('La sécurité locale est encore en cours de préparation.');
+    const { pin, ...cashierFields } = cData;
+    const secureFields: Partial<Cashier> = { ...cashierFields };
+    if (typeof pin === 'string' && pin.trim()) {
+      if (!/^\d{4}$/.test(pin.trim())) {
+        throw new Error('Le PIN caissier doit contenir exactement 4 chiffres.');
+      }
+      secureFields.pinVerifier = await createAdminPinVerifier(pin.trim());
+    }
+
+    setCashiers((prev) => prev.map((cashier) =>
+      cashier.id === id ? { ...cashier, ...secureFields } : cashier
+    ));
     if (activeCashier.id === id) {
-      setActiveCashierState((prev) => ({ ...prev, ...cData }));
+      setActiveCashierState((prev) => ({ ...prev, ...secureFields }));
     }
     showToast('Fiche caissier mise à jour', 'info');
   };
@@ -1112,18 +1199,28 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
 
   // Settings
   const updateSettings = (newSettings: Partial<BoutiqueSettings>) => {
-    const safeSettings = isTenant ? { ...newSettings, adminPin: '' } : newSettings;
-    setSettings((prev) => ({ ...prev, ...safeSettings }));
+    const { adminPin: _legacyPin, ...safeSettings } = newSettings;
+    setSettings((prev) => ({ ...prev, ...safeSettings, adminPin: '' }));
     showToast('Paramètres de la boutique enregistrés', 'success');
   };
 
   const setAdminPin = async (pin: string): Promise<void> => {
-    if (!isTenant || !storeId || !auth.currentUser) {
-      throw new Error('Le PIN synchronisé est disponible uniquement pour une boutique connectée.');
+    if (!/^\d{4}$/.test(pin)) {
+      throw new Error('Le PIN administrateur doit contenir exactement 4 chiffres.');
     }
-    await saveStoreAdminPin(auth.currentUser, storeId, pin);
-    setSettings((prev) => ({ ...prev, adminPin: '' }));
-    showToast('PIN administrateur de la boutique mis à jour sur le cloud.', 'success');
+    if (isTenant) {
+      if (!storeId || !auth.currentUser) {
+        throw new Error('Une session propriétaire Google vérifiée est nécessaire.');
+      }
+      await saveStoreAdminPin(auth.currentUser, storeId, pin);
+      setSettings((prev) => ({ ...prev, adminPin: '' }));
+      showToast('PIN administrateur de la boutique mis à jour sur le cloud.', 'success');
+      return;
+    }
+
+    const verifier = await createAdminPinVerifier(pin);
+    setSettings((prev) => ({ ...prev, adminPin: '', adminPinVerifier: verifier }));
+    showToast('PIN administrateur local mis à jour.', 'success');
   };
 
   const formatMoney = (amount: number, currencyOverride?: 'FC' | 'USD'): string => {
@@ -1143,10 +1240,10 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
   // Data Export & Import
   const getDatabaseSnapshotJSON = (): string => {
     const backupData = {
-      version: '2.0',
+      version: '2.1',
       exportedAt: new Date().toISOString(),
-      settings,
-      cashiers,
+      settings: { ...settings, adminPin: '' },
+      cashiers: cashiers.map(({ pin: _legacyPin, ...cashier }) => cashier),
       products,
       customers,
       sales,
@@ -1175,9 +1272,30 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
     showToast('Sauvegarde complète exportée en fichier JSON', 'success');
   };
 
-  const importDatabaseJSON = (jsonData: string): boolean => {
+  const importDatabaseJSON = async (jsonData: string): Promise<boolean> => {
     try {
+      if (!securityReady) {
+        throw new Error('La préparation de sécurité locale n’est pas terminée.');
+      }
       const parsed = JSON.parse(jsonData);
+      let restoredCashiers: Cashier[] | undefined;
+      if (parsed.cashiers && Array.isArray(parsed.cashiers)) {
+        restoredCashiers = [];
+        for (const cashier of parsed.cashiers) {
+          restoredCashiers.push(await migrateCashierPin(cashier) as Cashier);
+        }
+      }
+
+      let restoredSettings: BoutiqueSettings | undefined;
+      if (parsed.settings && typeof parsed.settings === 'object' && !Array.isArray(parsed.settings)) {
+        restoredSettings = mergeRestoredSettings(settings, parsed.settings, isTenant);
+        if (isTenant) {
+          restoredSettings = { ...restoredSettings, adminPin: '' };
+        } else if (restoredSettings.adminPin) {
+          const verifier = await createAdminPinVerifier(restoredSettings.adminPin);
+          restoredSettings = { ...restoredSettings, adminPin: '', adminPinVerifier: verifier };
+        }
+      }
       if (parsed.products && Array.isArray(parsed.products)) {
         setProducts(parsed.products);
       }
@@ -1208,22 +1326,23 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
       if (parsed.supplierLedgerEntries && Array.isArray(parsed.supplierLedgerEntries)) {
         setSupplierLedgerEntries(parsed.supplierLedgerEntries);
       }
-      if (parsed.cashiers && Array.isArray(parsed.cashiers)) {
-        setCashiers(parsed.cashiers);
+      if (restoredCashiers) {
+        setCashiers(restoredCashiers);
+        setActiveCashierState((current) =>
+          restoredCashiers!.find((cashier) => cashier.id === current.id) || restoredCashiers![0] || current
+        );
       }
-      if (parsed.settings && typeof parsed.settings === 'object' && !Array.isArray(parsed.settings)) {
-        setSettings((current) => {
-          const restored = mergeRestoredSettings(current, parsed.settings, isTenant);
-          return isTenant ? { ...restored, adminPin: '' } : restored;
-        });
+      if (restoredSettings) {
+        setSettings(restoredSettings);
       }
       if (parsed.cashSession) {
         setCashSession(parsed.cashSession);
       }
       showToast('Base de données restaurée avec succès !', 'success');
       return true;
-    } catch {
-      showToast('Fichier JSON invalide ou corrompu', 'error');
+    } catch (error) {
+      console.error('Échec de la restauration de la sauvegarde.', error);
+      showToast(error instanceof Error ? error.message : 'Fichier JSON invalide ou corrompu', 'error');
       return false;
     }
   };
@@ -1257,6 +1376,7 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
         setWorkspaceMode,
         isAdminUnlocked,
         unlockAdmin,
+        needsAdminPinSetup,
         setAdminPin,
         lockAdmin,
         isScreenLocked,
