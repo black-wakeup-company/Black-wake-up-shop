@@ -10,6 +10,7 @@ import { createFirebaseSyncAdapter } from '../services/firebaseSyncAdapter';
 import { requestSyncNow, startSyncNetworkMonitor } from '../services/syncNetworkMonitor';
 import { syncOutbox } from '../services/syncOutbox';
 import { purchaseReceiptJournal } from '../services/purchaseReceiptJournal';
+import { planPurchaseReceipt } from '../services/purchaseReceiptPlanner';
 import { buildCatalogCreateMutation, buildCatalogUpdateMutation } from '../services/catalogSyncMutations';
 import { buildSaleSyncMutations } from '../services/saleSyncMutations';
 import { createAdminPinVerifier, verifyAdminPin } from '../utils/adminPinCrypto';
@@ -134,6 +135,7 @@ interface BoutiqueContextType {
   archiveSupplier: (id: string) => void;
   purchaseOrders: PurchaseOrder[];
   purchaseReceipts: PurchaseReceipt[];
+  receivePurchaseOrder: (input: { orderId: string; quantities: Record<string, number>; notes?: string }) => Promise<PurchaseReceipt | null>;
   supplierPayments: SupplierPayment[];
   supplierRefunds: SupplierRefund[];
   supplierLedgerEntries: SupplierLedgerEntry[];
@@ -1057,6 +1059,88 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
     updateSupplier(id, { active: false });
   };
 
+  /**
+   * Applies a supplier delivery as one recoverable local aggregate.
+   * The journal is durable before local collections are changed.
+   * Remote atomic commit is intentionally handled by a separate cloud transaction.
+   */
+  const receivePurchaseOrder = async ({
+    orderId,
+    quantities,
+    notes
+  }: {
+    orderId: string;
+    quantities: Record<string, number>;
+    notes?: string;
+  }): Promise<PurchaseReceipt | null> => {
+    if (!requireAdminAccess('suppliers:manage', 'la réception des marchandises')) return null;
+    if (!saleRecoveryReady) {
+      showToast('Récupération des données en cours. Réessayez dans un instant.', 'warning');
+      return null;
+    }
+    const order = purchaseOrders.find((item) => item.id === orderId);
+    if (!order) {
+      showToast('Commande fournisseur introuvable.', 'error');
+      return null;
+    }
+    const randomId = () => typeof crypto !== 'undefined' && 'randomUUID' in crypto
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    const receiptId = `receipt-${randomId()}`;
+    const idempotencyKey = `purchase-receipt:${order.id}:${randomId()}`;
+    try {
+      const plan = planPurchaseReceipt({
+        order,
+        products,
+        quantities,
+        receiptId,
+        idempotencyKey,
+        receivedAt: new Date().toISOString(),
+        receivedBy: activeCashier.id,
+        notes
+      });
+      const nextOrders = purchaseOrders.map((item) => item.id === order.id ? plan.order : item);
+      const nextReceipts = [...purchaseReceipts, plan.receipt];
+      const nextLedger = [...supplierLedgerEntries, plan.ledgerEntry];
+      const journalStoreId = storeId || 'local-workspace';
+      await purchaseReceiptJournal.commit({
+        idempotencyKey,
+        storeId: journalStoreId,
+        createdAt: plan.receipt.receivedAt,
+        receipt: plan.receipt as unknown as Record<string, unknown>,
+        order: plan.order as unknown as Record<string, unknown>,
+        products: plan.products as unknown as unknown[],
+        ledgerEntry: plan.ledgerEntry as unknown as Record<string, unknown>
+      });
+
+      // Keep the recovery record until all affected local snapshots have been written.
+      localStorage.setItem(storageKey('PRODUCTS'), JSON.stringify(plan.products));
+      localStorage.setItem(storageKey('PURCHASE_ORDERS'), JSON.stringify(nextOrders));
+      localStorage.setItem(storageKey('PURCHASE_RECEIPTS'), JSON.stringify(nextReceipts));
+      localStorage.setItem(storageKey('SUPPLIER_LEDGER'), JSON.stringify(nextLedger));
+      setProducts(plan.products);
+      setPurchaseOrders(nextOrders);
+      setPurchaseReceipts(nextReceipts);
+      setSupplierLedgerEntries(nextLedger);
+      await purchaseReceiptJournal.complete(journalStoreId, idempotencyKey);
+      showToast(
+        `Réception enregistrée : ${plan.receipt.items.reduce((sum, item) => sum + item.quantityReceived, 0)} unité(s). Dette fournisseur : ${formatMoneyFC(plan.totalFC)}.`,
+        'success'
+      );
+      if (isTenant) {
+        showToast('Réception enregistrée sur cet appareil. La validation atomique dans le cloud reste à effectuer.', 'warning');
+      }
+      return plan.receipt;
+    } catch (error) {
+      console.error('Purchase receipt commit failed', error);
+      showToast(
+        error instanceof Error ? error.message : 'Impossible d’enregistrer la réception.',
+        'error'
+      );
+      return null;
+    }
+  };
+
   // Cart Actions
   const addToCart = (product: Product, quantity = 1) => {
     if (product.stockQuantity <= 0) {
@@ -1736,6 +1820,7 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
         archiveSupplier,
         purchaseOrders,
         purchaseReceipts,
+        receivePurchaseOrder,
         supplierPayments,
         supplierRefunds,
         supplierLedgerEntries,
