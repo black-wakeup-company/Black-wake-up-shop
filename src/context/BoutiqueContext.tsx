@@ -488,7 +488,7 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
       const result = await coordinator.synchronize(storeId);
       if (result.conflicts > 0) {
         showToast(
-          `${result.conflicts} conflit(s) de synchronisation : vérification manuelle nécessaire avant nouvelle tentative.`,
+          `${result.conflicts} conflit(s) de synchronisation : modification distante suspendue pour éviter d’écraser les données récentes.`,
           'warning'
         );
       } else if (result.failed > 0) {
