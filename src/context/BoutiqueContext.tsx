@@ -433,7 +433,7 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
   // Cart & POS transient state
   const [cart, setCart] = useState<CartItem[]>([]);
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
-  const [cartGlobalDiscount, setCartGlobalDiscount] = useState<number>(0);
+  const [cartGlobalDiscount, setCartGlobalDiscountState] = useState<number>(0);
   const [lastCompletedSale, setLastCompletedSale] = useState<Sale | null>(null);
 
   // Toast feedback
@@ -929,11 +929,12 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
 
   const clearCart = () => {
     setCart([]);
-    setCartGlobalDiscount(0);
+    setCartGlobalDiscountState(0);
     setSelectedCustomer(null);
   };
 
   const setCartItemDiscount = (productId: string, discountPercentage: number) => {
+    if (!requireAdminAccess('sales:discount', 'l’application d’une remise')) return;
     setCart((prev) =>
       prev.map((item) =>
         item.product.id === productId
@@ -941,6 +942,11 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
           : item
       )
     );
+  };
+
+  const setCartGlobalDiscount = (discount: number) => {
+    if (!requireAdminAccess('sales:discount', 'l’application d’une remise globale')) return;
+    setCartGlobalDiscountState(Math.max(0, Math.min(100, discount)));
   };
 
   // Customers
@@ -988,6 +994,7 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
   const exchangeRateUSD = settings.exchangeRateUSD || 2850;
 
   const updateExchangeRate = (rate: number) => {
+    if (!requireAdminAccess('settings:manage', 'la modification du taux de change')) return;
     const validRate = Math.max(1, Math.round(rate));
     updateSettings({ exchangeRateUSD: validRate });
     showToast(`Taux du jour actualisé : 1 $ = ${validRate.toLocaleString('fr-FR')} FC`, 'success');
