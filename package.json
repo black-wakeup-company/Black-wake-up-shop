@@ -28,7 +28,8 @@
     "test:purchase-receipt": "node --import tsx --test tests/purchase-receipt-planner.test.mjs",
     "test:purchase-journal": "node --import tsx --test tests/purchase-receipt-journal.test.mjs",
     "test:purchase-order": "node --import tsx --test tests/purchase-order-planner.test.mjs",
-    "test:supplier-payment": "node --import tsx --test tests/supplier-payment-planner.test.mjs"
+    "test:supplier-payment": "node --import tsx --test tests/supplier-payment-planner.test.mjs",
+    "test:supplier-refund": "node --import tsx --test tests/supplier-refund-planner.test.mjs"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
