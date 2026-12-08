@@ -36,7 +36,8 @@ export const buildCatalogUpdateMutation = (
   storeId: string,
   entity: 'products' | 'customers',
   record: SyncableNewRecord,
-  expectedRevision: number
+  expectedRevision: number,
+  baseRecord: SyncableNewRecord
 ): PendingSyncMutation => {
   const normalizedStoreId = storeId.trim();
   if (!normalizedStoreId || normalizedStoreId.includes('/')) {
@@ -48,6 +49,9 @@ export const buildCatalogUpdateMutation = (
   if (!Number.isInteger(expectedRevision) || expectedRevision < 0) {
     throw new Error('Révision attendue invalide.');
   }
+  if (baseRecord.id !== record.id || (baseRecord.revision ?? 0) !== expectedRevision) {
+    throw new Error('L’état de référence ne correspond pas à la révision attendue.');
+  }
   return {
     id: entity + '-update:' + record.id + ':' + String(expectedRevision + 1).padStart(10, '0'),
     storeId: normalizedStoreId,
@@ -55,6 +59,7 @@ export const buildCatalogUpdateMutation = (
     operation: 'update',
     documentId: record.id,
     expectedRevision,
+    basePayload: { ...baseRecord },
     payload: { ...record },
     createdAt: new Date().toISOString(),
     attempts: 0
