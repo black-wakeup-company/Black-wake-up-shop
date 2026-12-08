@@ -12,6 +12,7 @@
     "test:rules": "firebase emulators:exec --only firestore --project demo-boutiquepro \"node --import tsx --test tests/firestore.rules.test.mjs\"",
     "test:outbox": "node --import tsx --test tests/sync-outbox.test.mjs",
     "test:coordinator": "node --import tsx --test tests/sync-coordinator.test.mjs",
+    "test:sync-monitor": "node --import tsx --test tests/sync-network-monitor.test.mjs",
     "test:tenant-storage": "node --import tsx --test tests/tenant-storage.test.mjs",
     "test:drive-backup-scope": "node --import tsx --test tests/drive-backup-scope.test.mjs",
     "test:restore-settings": "node --import tsx --test tests/restore-settings.test.mjs",
