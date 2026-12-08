@@ -79,7 +79,7 @@ export const StaffView: React.FC = () => {
 
   const handleSaveMasterPin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!/^\\d{4}$/.test(masterPin)) {
+    if (!/^\d{4}$/.test(masterPin)) {
       showToast('Le PIN administrateur doit contenir exactement 4 chiffres', 'warning');
       return;
     }
@@ -329,7 +329,7 @@ export const StaffView: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  disabled={!formName.trim() || !/^\\d{4}$/.test(formPin)}
+                  disabled={!formName.trim() || !/^\d{4}$/.test(formPin)}
                   className="px-4 py-1.5 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-lg disabled:opacity-50"
                 >
                   Enregistrer
