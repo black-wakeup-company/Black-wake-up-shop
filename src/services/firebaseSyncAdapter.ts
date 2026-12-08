@@ -8,6 +8,7 @@ const db = getFirestore(auth.app);
 const collections = new Set([
   'products',
   'customers',
+  'suppliers',
   'sales',
   'expenses',
   'cashSessions'
@@ -81,7 +82,7 @@ const validatePayload = (
  * Safe first-stage Firebase adapter.
  *
  * CREATE is idempotent and never overwrites an existing different document.
- * Product/customer UPDATE uses an expected revision in a Firestore transaction:
+ * Product/customer/supplier UPDATE uses an expected revision in a Firestore transaction:
  * - matching revision: write the complete next document with revision + 1;
  * - exact already-applied retry: acknowledge idempotently;
  * - stale or missing document: reject as a conflict.
@@ -94,7 +95,7 @@ export const createFirebaseSyncAdapter = (database: Firestore = db): SyncAdapter
       throw new Error('La mutation ne correspond pas à la boutique authentifiée.');
     }
     const isCatalogUpdate = mutation.operation === 'update'
-      && (mutation.entity === 'products' || mutation.entity === 'customers');
+      && (mutation.entity === 'products' || mutation.entity === 'customers' || mutation.entity === 'suppliers');
     if (mutation.operation !== 'create' && !isCatalogUpdate) {
       throw new Error(
         'Synchronisation bloquée : seules les créations et les modifications versionnées de produits/clients sont autorisées.'
