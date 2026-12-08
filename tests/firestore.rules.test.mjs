@@ -436,6 +436,30 @@ test('Firebase adapter creates once and treats an identical retry as idempotent'
   assert.deepEqual(saved.data(), mutation.payload);
 });
 
+test('Firebase adapter synchronizes supplier creation and revision-checked updates', async () => {
+  const db = dbFor(ownerUid);
+  const adapter = createFirebaseSyncAdapter(db);
+  const actor = { uid: ownerUid, emailVerified: true, storeId, role: 'owner', active: true };
+  const target = doc(db, 'stores', storeId, 'suppliers', 'adapter-supplier');
+  const createMutation = {
+    id: 'job-supplier-create', storeId, entity: 'suppliers', operation: 'create',
+    documentId: 'adapter-supplier',
+    payload: { id: 'adapter-supplier', name: 'Fournisseur initial', active: true },
+    createdAt: new Date().toISOString(), attempts: 0
+  };
+  await assertSucceeds(adapter.apply(createMutation, actor));
+  const updateMutation = {
+    id: 'job-supplier-update-1', storeId, entity: 'suppliers', operation: 'update',
+    documentId: 'adapter-supplier', expectedRevision: 0,
+    basePayload: createMutation.payload,
+    payload: { ...createMutation.payload, name: 'Fournisseur modifié', revision: 1 },
+    createdAt: new Date().toISOString(), attempts: 0
+  };
+  await assertSucceeds(adapter.apply(updateMutation, actor));
+  await assertSucceeds(adapter.apply(updateMutation, actor));
+  assert.equal((await getDoc(target)).data().name, 'Fournisseur modifié');
+});
+
 test('Firebase adapter rejects a conflicting create without overwriting existing data', async () => {
   const db = dbFor(ownerUid);
   const adapter = createFirebaseSyncAdapter(db);
