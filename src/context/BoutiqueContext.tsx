@@ -12,6 +12,7 @@ import { syncOutbox } from '../services/syncOutbox';
 import { purchaseReceiptJournal } from '../services/purchaseReceiptJournal';
 import { planPurchaseReceipt } from '../services/purchaseReceiptPlanner';
 import { planPurchaseOrder, PurchaseOrderLineInput } from '../services/purchaseOrderPlanner';
+import { planSupplierPayment } from '../services/supplierPaymentPlanner';
 import { buildCatalogCreateMutation, buildCatalogUpdateMutation } from '../services/catalogSyncMutations';
 import { buildSaleSyncMutations } from '../services/saleSyncMutations';
 import { createAdminPinVerifier, verifyAdminPin } from '../utils/adminPinCrypto';
@@ -33,7 +34,10 @@ import {
   PurchaseReceipt,
   SupplierPayment,
   SupplierRefund,
-  SupplierLedgerEntry
+  SupplierLedgerEntry,
+  SupplierPaymentMethod,
+  SupplierTransactionAllocation,
+  TransactionCurrency
 } from '../types/boutique';
 import {
   DEFAULT_PRODUCTS,
@@ -139,6 +143,7 @@ interface BoutiqueContextType {
   purchaseReceipts: PurchaseReceipt[];
   receivePurchaseOrder: (input: { orderId: string; quantities: Record<string, number>; notes?: string }) => Promise<PurchaseReceipt | null>;
   supplierPayments: SupplierPayment[];
+  recordSupplierPayment: (input: { supplierId: string; amount: number; currency: TransactionCurrency; paymentMethod: SupplierPaymentMethod; allocations: SupplierTransactionAllocation[]; reference?: string; notes?: string }) => SupplierPayment | null;
   supplierRefunds: SupplierRefund[];
   supplierLedgerEntries: SupplierLedgerEntry[];
 
@@ -1149,6 +1154,67 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
     }
   };
 
+  const recordSupplierPayment = (input: {
+    supplierId: string;
+    amount: number;
+    currency: TransactionCurrency;
+    paymentMethod: SupplierPaymentMethod;
+    allocations: SupplierTransactionAllocation[];
+    reference?: string;
+    notes?: string;
+  }): SupplierPayment | null => {
+    if (!requireAdminAccess('suppliers:manage', 'l’enregistrement d’un paiement fournisseur')) return null;
+    if (!saleRecoveryReady) {
+      showToast('Récupération des données en cours. Réessayez dans un instant.', 'warning');
+      return null;
+    }
+    const supplier = suppliers.find(item => item.id === input.supplierId && item.active);
+    if (!supplier) {
+      showToast('Fournisseur actif introuvable.', 'warning');
+      return null;
+    }
+    const outstandingByOrder = Object.fromEntries(
+      purchaseOrders.filter(order => order.supplierId === supplier.id).map(order => [
+        order.id,
+        Math.max(0, supplierLedgerEntries
+          .filter(entry => entry.supplierId === supplier.id && entry.purchaseOrderId === order.id)
+          .reduce((sum, entry) => sum + entry.balanceDeltaFC, 0))
+      ])
+    );
+    const randomId = () => typeof crypto !== 'undefined' && 'randomUUID' in crypto
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    try {
+      const paymentId = `SP-${randomId()}`;
+      const plan = planSupplierPayment({
+        ...input,
+        supplier,
+        outstandingByOrder,
+        paymentId,
+        date: new Date().toISOString(),
+        exchangeRateUsed: exchangeRateUSD,
+        createdBy: activeCashier.id
+      });
+      const nextPayments = [plan.payment, ...supplierPayments];
+      const nextLedger = [...supplierLedgerEntries, ...plan.ledgerEntries];
+      localStorage.setItem(storageKey('SUPPLIER_PAYMENTS'), JSON.stringify(nextPayments));
+      localStorage.setItem(storageKey('SUPPLIER_LEDGER'), JSON.stringify(nextLedger));
+      setSupplierPayments(nextPayments);
+      setSupplierLedgerEntries(nextLedger);
+      showToast(`Paiement fournisseur enregistré : ${formatMoneyFC(plan.amountFC)}.`, 'success');
+      if (plan.unallocatedCreditFC > 0) {
+        showToast(`Avance non affectée : ${formatMoneyFC(plan.unallocatedCreditFC)}.`, 'info');
+      }
+      if (isTenant) {
+        showToast('Paiement conservé sur cet appareil. La synchronisation cloud des règlements fournisseurs reste à développer.', 'warning');
+      }
+      return plan.payment;
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Impossible d’enregistrer le paiement fournisseur.', 'error');
+      return null;
+    }
+  };
+
   /**
    * Applies a supplier delivery as one recoverable local aggregate.
    * The journal is durable before local collections are changed.
@@ -1913,6 +1979,7 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
         purchaseReceipts,
         receivePurchaseOrder,
         supplierPayments,
+        recordSupplierPayment,
         supplierRefunds,
         supplierLedgerEntries,
         cashSession,
