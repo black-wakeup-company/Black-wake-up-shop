@@ -16,7 +16,18 @@ export const migrateCashierPin = async <T extends CashierPinRecord>(
   const { pin, ...safeCashier } = cashier;
 
   if (cashier.pinVerifier) {
-    return { ...safeCashier, pinVerifier: cashier.pinVerifier };
+    const verifier = cashier.pinVerifier;
+    if (
+      verifier.algorithm !== 'PBKDF2-SHA-256'
+      || !Number.isInteger(verifier.iterations)
+      || verifier.iterations < 100_000
+      || verifier.iterations > 1_000_000
+      || !/^[0-9a-f]{32}$/i.test(verifier.salt)
+      || !/^[0-9a-f]{64}$/i.test(verifier.hash)
+    ) {
+      throw new Error('Le vérificateur PIN du caissier est invalide.');
+    }
+    return { ...safeCashier, pinVerifier: verifier };
   }
 
   if (!pin) {
