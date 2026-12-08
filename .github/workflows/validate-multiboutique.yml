@@ -44,6 +44,9 @@ jobs:
       - name: Sale sync mutation tests
         run: npm run test:sale-sync
 
+      - name: Atomic sale enqueue tests
+        run: npm run test:enqueue-sale
+
       - name: Sync network monitor tests
         run: npm run test:sync-monitor
 
