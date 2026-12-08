@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { resetTenantLocalData } from '../src/services/resetTenantLocalData.ts';
+import { syncOutbox } from '../src/services/syncOutbox.ts';
 
 const createStorage = (initial = {}) => {
   const values = new Map(Object.entries(initial));
@@ -49,4 +50,31 @@ test('local reset rejects malformed tenant identifiers before deleting data', as
     if (original === undefined) delete globalThis.localStorage;
     else globalThis.localStorage = original;
   }
+});
+
+test('local reset removes only pending sync intents for the selected boutique', async () => {
+  const alpha = {
+    id: 'reset-alpha-job',
+    storeId: 'owner-alpha',
+    entity: 'products',
+    operation: 'create',
+    documentId: 'alpha-product',
+    payload: { id: 'alpha-product', name: 'Alpha' },
+    createdAt: '2026-12-08T10:00:00.000Z',
+    attempts: 0
+  };
+  const beta = {
+    ...alpha,
+    id: 'reset-beta-job',
+    storeId: 'owner-beta',
+    documentId: 'beta-product',
+    payload: { id: 'beta-product', name: 'Beta' }
+  };
+  await syncOutbox.enqueue(alpha);
+  await syncOutbox.enqueue(beta);
+
+  const result = await resetTenantLocalData('owner-alpha');
+  assert.equal(result.pendingSyncItemsRemoved, 1);
+  assert.deepEqual(await syncOutbox.listPending('owner-alpha'), []);
+  assert.deepEqual(await syncOutbox.listPending('owner-beta'), [beta]);
 });
