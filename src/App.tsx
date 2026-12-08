@@ -174,7 +174,7 @@ function LegacyMigrationNotice({ onDismiss }: { onDismiss: () => void }) {
     setMessage('Sauvegarde téléchargée. Vos anciennes données restent également sur cet appareil.');
   };
 
-  const importLegacy = () => {
+  const importLegacy = async () => {
     if (!backupDownloaded) {
       setMessage('Téléchargez d’abord une sauvegarde avant de lancer l’importation.');
       return;
@@ -199,7 +199,8 @@ function LegacyMigrationNotice({ onDismiss }: { onDismiss: () => void }) {
       return;
     }
 
-    if (importDatabaseJSON(legacyData)) {
+    const imported = await importDatabaseJSON(legacyData);
+    if (imported) {
       setImportCompleted(true);
       setMessage('Import effectué dans cette boutique. Les anciennes données locales n’ont pas été supprimées.');
     } else {
