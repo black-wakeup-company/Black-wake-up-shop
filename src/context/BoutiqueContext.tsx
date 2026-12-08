@@ -638,12 +638,18 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
       return false;
     }
 
-    let validPin = false;
-    if (isTenant && storeId && auth.currentUser) {
+    // An administrator staff account may enter the management workspace with its own
+    // personal PIN. The boutique owner PIN remains an independent recovery credential.
+    const staffAdminPinValid = activeCashier?.active && activeCashier.role === 'admin'
+      ? await verifyCashierPin(pin.trim(), activeCashier).catch(() => false)
+      : false;
+
+    let validPin = staffAdminPinValid;
+    if (!validPin && isTenant && storeId && auth.currentUser) {
       validPin = await verifyStoreAdminPin(auth.currentUser, storeId, pin.trim()).catch(() => false);
-    } else if (settings.adminPinVerifier) {
+    } else if (!validPin && !isTenant && settings.adminPinVerifier) {
       validPin = await verifyAdminPin(pin.trim(), settings.adminPinVerifier).catch(() => false);
-    } else if (!isTenant) {
+    } else if (!validPin && !isTenant && !settings.adminPinVerifier) {
       // First local-mode access enrolls the PIN chosen in the keypad; no shared default exists.
       const verifier = await createAdminPinVerifier(pin.trim());
       setSettings((prev) => ({ ...prev, adminPin: '', adminPinVerifier: verifier }));
