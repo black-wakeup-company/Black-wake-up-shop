@@ -4,7 +4,7 @@ import { Supplier } from '../../types/boutique';
 import { Building2, Search, Plus, Pencil, Archive, X, Phone, Mail, MapPin, Users, Truck } from 'lucide-react';
 
 export const SuppliersView: React.FC = () => {
-  const { suppliers, purchaseOrders, addSupplier, updateSupplier, archiveSupplier, showToast } = useBoutique();
+  const { suppliers, purchaseOrders, products, addSupplier, updateSupplier, archiveSupplier, receivePurchaseOrder, showToast } = useBoutique();
   const [search, setSearch] = useState('');
   const [showArchived, setShowArchived] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
@@ -16,6 +16,10 @@ export const SuppliersView: React.FC = () => {
   const [address, setAddress] = useState('');
   const [taxId, setTaxId] = useState('');
   const [notes, setNotes] = useState('');
+  const [receivingOrderId, setReceivingOrderId] = useState<string | null>(null);
+  const [receivedQuantities, setReceivedQuantities] = useState<Record<string, number>>({});
+  const [receiptNotes, setReceiptNotes] = useState('');
+  const [isReceiving, setIsReceiving] = useState(false);
 
   const filtered = useMemo(() => suppliers.filter((supplier) => {
     if (supplier.active === showArchived) return false;
@@ -55,6 +59,31 @@ export const SuppliersView: React.FC = () => {
   };
 
   const orderCount = (supplierId: string) => purchaseOrders.filter((order) => order.supplierId === supplierId).length;
+
+  const receivingOrder = purchaseOrders.find((order) => order.id === receivingOrderId) || null;
+  const openReceiving = (orderId: string) => {
+    const order = purchaseOrders.find((item) => item.id === orderId);
+    if (!order) return;
+    setReceivingOrderId(orderId);
+    setReceivedQuantities(Object.fromEntries(order.items.map(item => [
+      item.productId, Math.max(0, item.orderedQuantity - item.receivedQuantity)
+    ])));
+    setReceiptNotes('');
+  };
+  const submitReceipt = async () => {
+    if (!receivingOrderId || isReceiving) return;
+    setIsReceiving(true);
+    try {
+      const receipt = await receivePurchaseOrder({
+        orderId: receivingOrderId,
+        quantities: receivedQuantities,
+        notes: receiptNotes
+      });
+      if (receipt) setReceivingOrderId(null);
+    } finally {
+      setIsReceiving(false);
+    }
+  };
 
   return (
     <div className="bp-view mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
@@ -121,6 +150,64 @@ export const SuppliersView: React.FC = () => {
           </table>
         </div>
       </div>
+
+      <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-extrabold text-slate-900">Commandes d’approvisionnement</h3>
+            <p className="mt-1 text-xs text-slate-500">Suivez les livraisons et enregistrez les quantités réellement reçues.</p>
+          </div>
+          <span className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-600">{purchaseOrders.length} commande(s)</span>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[620px] text-left text-xs">
+            <thead className="border-b border-slate-100 text-[10px] uppercase tracking-wider text-slate-500">
+              <tr><th className="py-3 pr-3">Commande</th><th className="py-3 pr-3">Fournisseur</th><th className="py-3 pr-3">Date</th><th className="py-3 pr-3">État</th><th className="py-3 text-right">Action</th></tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {purchaseOrders.map(order => (
+                <tr key={order.id}>
+                  <td className="py-3 pr-3 font-bold text-slate-800">{order.id}</td>
+                  <td className="py-3 pr-3 text-slate-600">{order.supplierName}</td>
+                  <td className="py-3 pr-3 text-slate-600">{order.orderDate}</td>
+                  <td className="py-3 pr-3"><span className="rounded-lg bg-slate-100 px-2 py-1 font-semibold text-slate-700">{order.status}</span></td>
+                  <td className="py-3 text-right">
+                    {order.status === 'ordered' || order.status === 'partially_received' ? (
+                      <button type="button" onClick={() => openReceiving(order.id)} className="rounded-lg bg-emerald-600 px-3 py-2 font-bold text-white hover:bg-emerald-700">Recevoir</button>
+                    ) : <span className="text-slate-400">—</span>}
+                  </td>
+                </tr>
+              ))}
+              {purchaseOrders.length === 0 && <tr><td colSpan={5} className="py-8 text-center text-slate-400">Aucune commande fournisseur enregistrée.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {receivingOrder && <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-950/60 p-3 backdrop-blur-sm sm:items-center sm:p-4">
+        <div className="my-auto w-full max-w-2xl rounded-2xl bg-white p-5 shadow-2xl sm:p-6">
+          <div className="mb-4 flex items-start justify-between gap-3">
+            <div><h3 className="text-lg font-extrabold text-slate-900">Réception de marchandises</h3><p className="mt-1 text-xs text-slate-500">{receivingOrder.id} · {receivingOrder.supplierName}</p></div>
+            <button type="button" onClick={() => setReceivingOrderId(null)} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"><X className="h-5 w-5" /></button>
+          </div>
+          <div className="space-y-3">
+            {receivingOrder.items.map(item => {
+              const product = products.find(candidate => candidate.id === item.productId);
+              const remaining = Math.max(0, item.orderedQuantity - item.receivedQuantity);
+              return <div key={item.productId} className="grid grid-cols-1 gap-2 rounded-xl border border-slate-100 p-3 sm:grid-cols-[1fr_120px] sm:items-center">
+                <div><p className="text-sm font-bold text-slate-800">{item.productName}</p><p className="mt-1 text-[11px] text-slate-500">Commandé : {item.orderedQuantity} · Déjà reçu : {item.receivedQuantity} · Reliquat : {remaining} · Stock actuel : {product?.stockQuantity ?? '—'}</p></div>
+                <label className="text-[11px] font-semibold text-slate-600">Quantité reçue<input type="number" min="0" max={remaining} step="1" value={receivedQuantities[item.productId] ?? 0} onChange={event => setReceivedQuantities(current => ({ ...current, [item.productId]: Number(event.target.value) }))} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" /></label>
+              </div>;
+            })}
+            <label className="block text-xs font-semibold text-slate-700">Note de réception (facultatif)<textarea rows={2} value={receiptNotes} onChange={event => setReceiptNotes(event.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" /></label>
+            <p className="rounded-xl bg-amber-50 p-3 text-xs leading-5 text-amber-900">Seules les quantités saisies seront ajoutées au stock. Les quantités restantes resteront ouvertes sur la commande.</p>
+          </div>
+          <div className="mt-5 flex flex-col-reverse gap-2 border-t border-slate-100 pt-4 sm:flex-row sm:justify-end">
+            <button type="button" onClick={() => setReceivingOrderId(null)} className="rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-bold text-slate-600">Annuler</button>
+            <button type="button" onClick={() => void submitReceipt()} disabled={isReceiving || !Object.values(receivedQuantities).some(quantity => quantity > 0)} className="rounded-xl bg-emerald-600 px-5 py-2.5 text-xs font-bold text-white disabled:opacity-50">{isReceiving ? 'Enregistrement…' : 'Confirmer la réception'}</button>
+          </div>
+        </div>
+      </div>}
 
       {modalOpen && <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-950/60 p-3 backdrop-blur-sm sm:items-center sm:p-4">
         <div className="my-auto w-full max-w-xl rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl sm:p-6">
