@@ -262,6 +262,15 @@ export const SuppliersView: React.FC = () => {
 
 
 
+
+      <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+        <div className="flex items-center justify-between"><div><h3 className="text-sm font-extrabold text-slate-900">Historique des règlements</h3><p className="mt-1 text-xs text-slate-500">Paiements et avances enregistrés auprès des fournisseurs.</p></div><span className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-600">{supplierPayments.length}</span></div>
+        <div className="overflow-x-auto"><table className="w-full min-w-[560px] text-left text-xs"><thead className="border-b border-slate-100 text-[10px] uppercase tracking-wider text-slate-500"><tr><th className="py-2 pr-3">Date</th><th className="py-2 pr-3">Fournisseur</th><th className="py-2 pr-3">Mode</th><th className="py-2 pr-3">Référence</th><th className="py-2 text-right">Montant</th></tr></thead><tbody className="divide-y divide-slate-100">
+          {supplierPayments.slice(0,12).map(payment => <tr key={payment.id}><td className="py-3 pr-3 text-slate-600">{new Date(payment.date).toLocaleDateString('fr-FR')}</td><td className="py-3 pr-3 font-semibold text-slate-800">{suppliers.find(item=>item.id===payment.supplierId)?.name || 'Fournisseur archivé'}</td><td className="py-3 pr-3 text-slate-600">{payment.paymentMethod.replace('_',' ')}</td><td className="py-3 pr-3 text-slate-500">{payment.reference || '—'}</td><td className="py-3 text-right font-bold text-slate-900">{payment.amount.toLocaleString('fr-FR')} {payment.currency}</td></tr>)}
+          {supplierPayments.length===0 && <tr><td colSpan={5} className="py-8 text-center text-slate-400">Aucun règlement enregistré.</td></tr>}
+        </tbody></table></div>
+      </section>
+
       {paymentSupplier && <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-950/60 p-3 backdrop-blur-sm sm:items-center sm:p-4">
         <div className="my-auto w-full max-w-2xl rounded-2xl bg-white p-5 shadow-2xl sm:p-6">
           <div className="mb-4 flex items-start justify-between gap-3"><div><h3 className="text-lg font-extrabold text-slate-900">Règlement fournisseur</h3><p className="mt-1 text-xs text-slate-500">{paymentSupplier.name} · Les montants affectés aux commandes sont saisis en FC.</p></div><button type="button" onClick={() => setPaymentSupplierId(null)} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"><X className="h-5 w-5" /></button></div>
