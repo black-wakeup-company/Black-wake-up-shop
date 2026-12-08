@@ -89,6 +89,28 @@ test('enforces employee permissions and append-only stock movements', async () =
   assert.equal(state.pending.length, 1);
 });
 
+
+test('restricts supplier creation and updates to owner and manager roles', async () => {
+  const supplierCreate = job({
+    id: 'supplier-create-job',
+    entity: 'suppliers',
+    documentId: 'supplier-1',
+    payload: { id: 'supplier-1', name: 'Grossiste' }
+  });
+  let cashierWrites = 0;
+  const cashier = harness([supplierCreate], async () => { cashierWrites += 1; }, async () => actor({ role: 'cashier' }));
+  const cashierResult = await cashier.coordinator.synchronize('store-1');
+  assert.equal(cashierWrites, 0);
+  assert.equal(cashierResult.failed, 1);
+  assert.equal(cashier.state.pending.length, 1);
+
+  let managerWrites = 0;
+  const manager = harness([supplierCreate], async () => { managerWrites += 1; }, async () => actor({ role: 'manager' }));
+  const managerResult = await manager.coordinator.synchronize('store-1');
+  assert.equal(managerWrites, 1);
+  assert.equal(managerResult.acknowledged, 1);
+});
+
 test('rechecks the active identity between queued writes', async () => {
   let calls = 0;
   const { state, coordinator } = harness([job(), job({ id: 'job-2', documentId: 'product-2', payload: { id: 'product-2' } })],
