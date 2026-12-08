@@ -538,9 +538,9 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
         for (const record of purchaseRecords) {
           if (cancelled) return;
           const recoveredProducts = record.products as Product[];
-          const recoveredOrder = record.order as PurchaseOrder;
-          const recoveredReceipt = record.receipt as PurchaseReceipt;
-          const recoveredLedgerEntry = record.ledgerEntry as SupplierLedgerEntry;
+          const recoveredOrder = record.order as unknown as PurchaseOrder;
+          const recoveredReceipt = record.receipt as unknown as PurchaseReceipt;
+          const recoveredLedgerEntry = record.ledgerEntry as unknown as SupplierLedgerEntry;
           const currentOrders = JSON.parse(localStorage.getItem(storageKey('PURCHASE_ORDERS')) || '[]') as PurchaseOrder[];
           const currentReceipts = JSON.parse(localStorage.getItem(storageKey('PURCHASE_RECEIPTS')) || '[]') as PurchaseReceipt[];
           const currentLedger = JSON.parse(localStorage.getItem(storageKey('SUPPLIER_LEDGER')) || '[]') as SupplierLedgerEntry[];
