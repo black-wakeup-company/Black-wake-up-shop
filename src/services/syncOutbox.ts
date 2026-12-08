@@ -16,6 +16,8 @@ export interface PendingSyncMutation {
   attempts: number;
   lastError?: string;
   nextAttemptAt?: string;
+  /** Permanent concurrency/validation conflict; requires an explicit user resolution. */
+  blocked?: boolean;
 }
 
 const DATABASE_NAME = 'boutiquepro-sync';
@@ -318,6 +320,28 @@ export const syncOutbox = {
     });
   },
 
+  async recordConflict(storeId: string, id: string, error: unknown): Promise<void> {
+    const database = await openDatabase();
+    await new Promise<void>((resolve, reject) => {
+      const transaction = database.transaction(STORE_NAME, 'readwrite');
+      const store = transaction.objectStore(STORE_NAME);
+      const request = store.get(id);
+      request.onsuccess = () => {
+        const item = request.result as PendingSyncMutation | undefined;
+        if (!item || item.storeId !== storeId) return;
+        store.put({
+          ...item,
+          attempts: item.attempts + 1,
+          lastError: error instanceof Error ? error.message : String(error),
+          blocked: true,
+          nextAttemptAt: undefined
+        });
+      };
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error ?? new Error('Impossible de bloquer la mutation en conflit.'));
+      transaction.onabort = () => reject(transaction.error ?? new Error('Blocage de la mutation annulé.'));
+    });
+  },
   async recordFailure(storeId: string, id: string, error: unknown): Promise<void> {
     const database = await openDatabase();
     await new Promise<void>((resolve, reject) => {
