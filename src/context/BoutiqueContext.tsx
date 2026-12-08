@@ -9,6 +9,7 @@ import { createSyncCoordinator } from '../services/syncCoordinator';
 import { createFirebaseSyncAdapter } from '../services/firebaseSyncAdapter';
 import { requestSyncNow, startSyncNetworkMonitor } from '../services/syncNetworkMonitor';
 import { syncOutbox } from '../services/syncOutbox';
+import { purchaseReceiptJournal } from '../services/purchaseReceiptJournal';
 import { buildCatalogCreateMutation, buildCatalogUpdateMutation } from '../services/catalogSyncMutations';
 import { buildSaleSyncMutations } from '../services/saleSyncMutations';
 import { createAdminPinVerifier, verifyAdminPin } from '../utils/adminPinCrypto';
@@ -529,6 +530,37 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
           setCustomers(recoveredCustomers);
           setSales(recoveredSales);
           await syncOutbox.completeSaleCommit(storeId, record.syncId);
+        }
+
+        // Purchase receipt snapshots are replayed after sale snapshots in journal order.
+        // The journal is removed only after every affected local collection is persisted.
+        const purchaseRecords = await purchaseReceiptJournal.listPending(storeId);
+        for (const record of purchaseRecords) {
+          if (cancelled) return;
+          const recoveredProducts = record.products as Product[];
+          const recoveredOrder = record.order as PurchaseOrder;
+          const recoveredReceipt = record.receipt as PurchaseReceipt;
+          const recoveredLedgerEntry = record.ledgerEntry as SupplierLedgerEntry;
+          const currentOrders = JSON.parse(localStorage.getItem(storageKey('PURCHASE_ORDERS')) || '[]') as PurchaseOrder[];
+          const currentReceipts = JSON.parse(localStorage.getItem(storageKey('PURCHASE_RECEIPTS')) || '[]') as PurchaseReceipt[];
+          const currentLedger = JSON.parse(localStorage.getItem(storageKey('SUPPLIER_LEDGER')) || '[]') as SupplierLedgerEntry[];
+          const nextOrders = [...currentOrders.filter(item => item.id !== recoveredOrder.id), recoveredOrder];
+          const nextReceipts = currentReceipts.some(item => item.idempotencyKey === recoveredReceipt.idempotencyKey)
+            ? currentReceipts
+            : [...currentReceipts, recoveredReceipt];
+          const nextLedger = currentLedger.some(item => item.id === recoveredLedgerEntry.id)
+            ? currentLedger
+            : [...currentLedger, recoveredLedgerEntry];
+
+          localStorage.setItem(storageKey('PRODUCTS'), JSON.stringify(recoveredProducts));
+          localStorage.setItem(storageKey('PURCHASE_ORDERS'), JSON.stringify(nextOrders));
+          localStorage.setItem(storageKey('PURCHASE_RECEIPTS'), JSON.stringify(nextReceipts));
+          localStorage.setItem(storageKey('SUPPLIER_LEDGER'), JSON.stringify(nextLedger));
+          setProducts(recoveredProducts);
+          setPurchaseOrders(nextOrders);
+          setPurchaseReceipts(nextReceipts);
+          setSupplierLedgerEntries(nextLedger);
+          await purchaseReceiptJournal.complete(storeId, record.idempotencyKey);
         }
         if (!cancelled) setSaleRecoveryReady(true);
       } catch (error) {
