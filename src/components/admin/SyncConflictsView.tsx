@@ -6,7 +6,7 @@ import { readRemoteCatalogConflict, type RemoteCatalogConflictSnapshot } from '.
 import { previewCatalogThreeWayMerge, type CatalogMergePreview } from '../../utils/catalogConflictMerge';
 import { buildCatalogUpdateMutation } from '../../services/catalogSyncMutations';
 import { requestSyncNow } from '../../services/syncNetworkMonitor';
-import type { Customer, Product } from '../../types/boutique';
+import type { Customer, Product, Supplier } from '../../types/boutique';
 
 interface SyncConflictsViewProps {
   storeId: string;
@@ -65,7 +65,7 @@ export const SyncConflictsView: React.FC<SyncConflictsViewProps> = ({ storeId })
 
   const reapplySafeMerge = async (item: PendingSyncMutation) => {
     if (!item.basePayload || !item.payload
-      || (item.entity !== 'products' && item.entity !== 'customers')
+      || (item.entity !== 'products' && item.entity !== 'customers' && item.entity !== 'suppliers')
       || item.operation !== 'update') return;
 
     const confirmed = window.confirm(
@@ -103,7 +103,9 @@ export const SyncConflictsView: React.FC<SyncConflictsViewProps> = ({ storeId })
       const remoteBase = { ...freshRemote.data, id: item.documentId, revision: freshRemote.revision };
       const replacement = item.entity === 'products'
         ? buildCatalogUpdateMutation(storeId, 'products', mergedRecord as unknown as Product, freshRemote.revision, remoteBase as unknown as Product)
-        : buildCatalogUpdateMutation(storeId, 'customers', mergedRecord as unknown as Customer, freshRemote.revision, remoteBase as unknown as Customer);
+        : item.entity === 'customers'
+          ? buildCatalogUpdateMutation(storeId, 'customers', mergedRecord as unknown as Customer, freshRemote.revision, remoteBase as unknown as Customer)
+          : buildCatalogUpdateMutation(storeId, 'suppliers', mergedRecord as unknown as Supplier, freshRemote.revision, remoteBase as unknown as Supplier);
 
       await syncOutbox.replaceConflict(storeId, item.id, replacement);
       showToast('Fusion réconciliée mise en file. La synchronisation va reprendre.', 'success');
@@ -179,7 +181,7 @@ export const SyncConflictsView: React.FC<SyncConflictsViewProps> = ({ storeId })
           <p className="mt-2 text-xs text-slate-500">Détecté le {new Date(item.createdAt).toLocaleString('fr-FR')} · {item.attempts} tentative(s)</p>
         </div>
         <div className="flex flex-wrap gap-2">
-        {(item.entity === 'products' || item.entity === 'customers') && item.operation === 'update' && <button type="button" onClick={() => void compare(item)} disabled={comparingId !== null}
+        {(item.entity === 'products' || item.entity === 'customers' || item.entity === 'suppliers') && item.operation === 'update' && <button type="button" onClick={() => void compare(item)} disabled={comparingId !== null}
           className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-sky-200 px-3 py-2 text-xs font-bold text-sky-700 hover:bg-sky-50 disabled:opacity-50">
           <RefreshCw className={`h-4 w-4 ${comparingId === item.id ? 'animate-spin' : ''}`} /> {comparingId === item.id ? 'Comparaison…' : 'Comparer avec le cloud'}
         </button>}
