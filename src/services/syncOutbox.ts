@@ -17,7 +17,8 @@ export interface PendingSyncMutation {
 }
 
 const DATABASE_NAME = 'boutiquepro-sync';
-const DATABASE_VERSION = 1;
+const DATABASE_VERSION = 2;
+const SALE_JOURNAL_STORE = 'saleJournal';
 const STORE_NAME = 'outbox';
 const RETRY_BASE_DELAY_MS = 2_000;
 const RETRY_MAX_DELAY_MS = 15 * 60 * 1_000;
@@ -42,6 +43,10 @@ const openDatabase = (): Promise<IDBDatabase> => {
       if (!database.objectStoreNames.contains(STORE_NAME)) {
         const store = database.createObjectStore(STORE_NAME, { keyPath: 'id' });
         store.createIndex('by-store-created', ['storeId', 'createdAt'], { unique: false });
+      }
+      if (!database.objectStoreNames.contains(SALE_JOURNAL_STORE)) {
+        const journal = database.createObjectStore(SALE_JOURNAL_STORE, { keyPath: 'syncId' });
+        journal.createIndex('by-store-created', ['storeId', 'createdAt'], { unique: false });
       }
     };
     request.onsuccess = () => resolve(request.result);
@@ -162,6 +167,92 @@ const persistBatch = async (mutations: PendingSyncMutation[]): Promise<void> => 
  * Durable local outbox. It records intent only; it never contacts Firebase.
  * The caller must use the mutation id as an idempotency key when applying it.
  */
+
+export interface SaleCommitJournalRecord {
+  syncId: string;
+  storeId: string;
+  createdAt: string;
+  sale: Record<string, unknown>;
+  products: unknown[];
+  customers: unknown[];
+  sales: unknown[];
+}
+
+const validateSaleJournalRecord = (record: SaleCommitJournalRecord): void => {
+  if (!record.syncId.trim() || record.syncId.includes('/')) throw new Error('Identifiant de vente invalide dans le journal.');
+  if (!record.storeId.trim() || record.storeId.includes('/')) throw new Error('Identifiant de boutique invalide dans le journal.');
+  if (!Number.isFinite(Date.parse(record.createdAt))) throw new Error('Date invalide dans le journal de vente.');
+  if (!record.sale || record.sale.syncId !== record.syncId) throw new Error('La vente du journal ne correspond pas à son identifiant.');
+  if (!Array.isArray(record.products) || !Array.isArray(record.customers) || !Array.isArray(record.sales)) {
+    throw new Error('Instantané local incomplet dans le journal de vente.');
+  }
+};
+
+const persistSaleCommit = async (
+  mutations: PendingSyncMutation[],
+  record: SaleCommitJournalRecord
+): Promise<void> => {
+  validateSaleJournalRecord(record);
+  if (mutations.length === 0 || mutations.some(item => item.storeId !== record.storeId)) {
+    throw new Error('Le journal et les mutations doivent appartenir à la même boutique.');
+  }
+  mutations.forEach(validateMutation);
+  const ids = new Set<string>();
+  for (const item of mutations) {
+    if (ids.has(item.id)) throw new Error('Clé d’idempotence dupliquée dans le lot.');
+    ids.add(item.id);
+  }
+  if (!mutations.some(item => item.entity === 'sales' && item.documentId === record.syncId)) {
+    throw new Error('Le lot ne contient pas la vente du journal.');
+  }
+
+  const database = await openDatabase();
+  await new Promise<void>((resolve, reject) => {
+    const transaction = database.transaction([STORE_NAME, SALE_JOURNAL_STORE], 'readwrite');
+    const outbox = transaction.objectStore(STORE_NAME);
+    const journal = transaction.objectStore(SALE_JOURNAL_STORE);
+    let collision = false;
+    let journalCollision = false;
+
+    const existingJournal = journal.get(record.syncId);
+    existingJournal.onsuccess = () => {
+      const previous = existingJournal.result as SaleCommitJournalRecord | undefined;
+      if (previous && JSON.stringify(previous) !== JSON.stringify(record)) {
+        journalCollision = true;
+        transaction.abort();
+        return;
+      }
+      if (!previous) journal.add(record);
+    };
+    existingJournal.onerror = () => transaction.abort();
+
+    for (const mutation of mutations) {
+      const existing = outbox.get(mutation.id);
+      existing.onsuccess = () => {
+        const previous = existing.result as PendingSyncMutation | undefined;
+        if (!previous) outbox.add(mutation);
+        else if (!hasSameIntent(previous, mutation)) {
+          collision = true;
+          transaction.abort();
+        }
+      };
+      existing.onerror = () => transaction.abort();
+    }
+
+    transaction.oncomplete = () => resolve();
+    transaction.onerror = () => reject(journalCollision
+      ? new Error('Cette vente possède déjà un journal différent.')
+      : collision
+        ? new Error('Une clé d’idempotence du lot est déjà utilisée pour une autre opération.')
+        : transaction.error ?? new Error('Échec de validation durable de la vente.'));
+    transaction.onabort = () => reject(journalCollision
+      ? new Error('Cette vente possède déjà un journal différent.')
+      : collision
+        ? new Error('Une clé d’idempotence du lot est déjà utilisée pour une autre opération.')
+        : transaction.error ?? new Error('Validation durable de la vente annulée.'));
+  });
+};
+
 export const syncOutbox = {
   async enqueue(mutation: PendingSyncMutation): Promise<void> {
     await persistBatch([mutation]);
@@ -200,185 +291,6 @@ export const syncOutbox = {
       transaction.onerror = () => reject(transaction.error ?? new Error('Impossible de clôturer le journal de vente.'));
       transaction.onabort = () => reject(transaction.error ?? new Error('Clôture du journal de vente annulée.'));
     });
-  },
-  async listPending(storeId: string): Promise<PendingSyncMutation[]> {
-    if (!storeId.trim() || storeId.includes('/')) throw new Error('Identifiant de boutique invalide.');
-    const database = await openDatabase();
-    return new Promise((resolve, reject) => {
-      const transaction = database.transaction(STORE_NAME, 'readonly');
-      const range = IDBKeyRange.bound([storeId, ''], [storeId, '\uffff']);
-      const request = transaction.objectStore(STORE_NAME).index('by-store-created').getAll(range);
-      request.onsuccess = () => {
-        const items = (request.result as PendingSyncMutation[])
-          .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
-        resolve(items);
-      };
-      request.onerror = () => reject(request.error ?? new Error('Lecture de la file impossible.'));
-    });
-  },
-
-  async recordFailure(storeId: string, id: string, error: unknown): Promise<void> {
-    const database = await openDatabase();
-    await new Promise<void>((resolve, reject) => {
-      const transaction = database.transaction(STORE_NAME, 'readwrite');
-      const store = transaction.objectStore(STORE_NAME);
-      const request = store.get(id);
-      request.onsuccess = () => {
-        const item = request.result as PendingSyncMutation | undefined;
-        if (item && item.storeId === storeId) {
-          item.attempts += 1;
-          item.lastError = error instanceof Error ? error.message : String(error);
-          item.nextAttemptAt = new Date(Date.now() + getSyncRetryDelayMs(item.attempts)).toISOString();
-          store.put(item);
-        }
-      };
-      transaction.oncomplete = () => resolve();
-      transaction.onerror = () => reject(transaction.error ?? new Error('Impossible d’enregistrer l’échec.'));
-      transaction.onabort = () => reject(transaction.error ?? new Error('Enregistrement de l’échec annulé.'));
-    });
-  },
-
-  async acknowledge(storeId: string, id: string): Promise<void> {
-    const database = await openDatabase();
-    await new Promise<void>((resolve, reject) => {
-      const transaction = database.transaction(STORE_NAME, 'readwrite');
-      const store = transaction.objectStore(STORE_NAME);
-      const request = store.get(id);
-      request.onsuccess = () => {
-        const item = request.result as PendingSyncMutation | undefined;
-        if (item && item.storeId === storeId) store.delete(id);
-      };
-      transaction.oncomplete = () => resolve();
-      transaction.onerror = () => reject(transaction.error ?? new Error('Impossible de confirmer la synchronisation.'));
-      transaction.onabort = () => reject(transaction.error ?? new Error('Confirmation de synchronisation annulée.'));
-    });
-  }
-};const persistSaleCommit = async (
-  mutations: PendingSyncMutation[],
-  record: SaleCommitJournalRecord
-): Promise<void> => {
-  validateSaleJournalRecord(record);
-  if (mutations.length === 0 || mutations.some(item => item.storeId !== record.storeId)) {
-    throw new Error('Le journal et les mutations doivent appartenir à la même boutique.');
-  }
-  mutations.forEach(validateMutation);
-  const ids = new Set<string>();
-  for (const item of mutations) {
-    if (ids.has(item.id)) throw new Error('Clé d’idempotence dupliquée dans le lot.');
-    ids.add(item.id);
-  }
-  if (!mutations.some(item => item.entity === 'sales' && item.documentId === record.syncId)) {
-    throw new Error('Le lot ne contient pas la vente du journal.');
-  }
-
-  const database = await openDatabase();
-  await new Promise<void>((resolve, reject) => {
-    const transaction = database.transaction([STORE_NAME, SALE_JOURNAL_STORE], 'readwrite');
-    const outbox = transaction.objectStore(STORE_NAME);
-    const journal = transaction.objectStore(SALE_JOURNAL_STORE);
-    let collision = false;
-    let journalCollision = false;
-    const existingJournal = journal.get(record.syncId);
-    existingJournal.onsuccess = () => {
-      const previous = existingJournal.result as SaleCommitJournalRecord | undefined;
-      if (previous && JSON.stringify(previous) !== JSON.stringify(record)) {
-        journalCollision = true;
-        transaction.abort();
-        return;
-      }
-      if (!previous) journal.add(record);
-    };
-    existingJournal.onerror = () => transaction.abort();
-
-    for (const mutation of mutations) {
-      const existing = outbox.get(mutation.id);
-      existing.onsuccess = () => {
-        const previous = existing.result as PendingSyncMutation | undefined;
-        if (!previous) outbox.add(mutation);
-        else if (!hasSameIntent(previous, mutation)) {
-          collision = true;
-          transaction.abort();
-        }
-      };
-    }
-
-    transaction.oncomplete = () => resolve();
-    transaction.onerror = () => reject(journalCollision
-      ? new Error('Cette vente possède déjà un journal différent.')
-      : collision
-        ? new Error('Une clé d’idempotence du lot est déjà utilisée pour une autre opération.')
-        : transaction.error ?? new Error('Échec de validation durable de la vente.'));
-    transaction.onabort = () => reject(journalCollision
-      ? new Error('Cette vente possède déjà un journal différent.')
-      : collision
-        ? new Error('Une clé d’idempotence du lot est déjà utilisée pour une autre opération.')
-        : transaction.error ?? new Error('Validation durable de la vente annulée.'));
-  });
-};
-
-/**
- * Durable local outbox. It records intent only; it never contacts Firebase.
- * The caller must use the mutation id as an idempotency key when applying it.
- */
-const hasSameIntent = (previous: PendingSyncMutation, mutation: PendingSyncMutation): boolean =>
-  previous.storeId === mutation.storeId
-  && previous.entity === mutation.entity
-  && previous.operation === mutation.operation
-  && previous.documentId === mutation.documentId
-  && JSON.stringify(previous.payload ?? null) === JSON.stringify(mutation.payload ?? null);
-
-const persistBatch = async (mutations: PendingSyncMutation[]): Promise<void> => {
-  if (mutations.length === 0) return;
-  mutations.forEach(validateMutation);
-  const ids = new Set<string>();
-  for (const mutation of mutations) {
-    if (ids.has(mutation.id)) throw new Error('La file contient plusieurs opérations avec la même clé d’idempotence.');
-    ids.add(mutation.id);
-  }
-  const storeId = mutations[0].storeId;
-  if (mutations.some(mutation => mutation.storeId !== storeId)) {
-    throw new Error('Un lot de synchronisation ne peut concerner qu’une seule boutique.');
-  }
-
-  const database = await openDatabase();
-  await new Promise<void>((resolve, reject) => {
-    const transaction = database.transaction(STORE_NAME, 'readwrite');
-    const store = transaction.objectStore(STORE_NAME);
-    let collision = false;
-    for (const mutation of mutations) {
-      const existing = store.get(mutation.id);
-      existing.onsuccess = () => {
-        const previous = existing.result as PendingSyncMutation | undefined;
-        if (!previous) {
-          store.add(mutation);
-        } else if (!hasSameIntent(previous, mutation)) {
-          collision = true;
-          transaction.abort();
-        }
-      };
-    }
-    transaction.oncomplete = () => resolve();
-    transaction.onerror = () => reject(collision
-      ? new Error('Une clé d’idempotence du lot est déjà utilisée pour une autre opération.')
-      : transaction.error ?? new Error('Échec de mise en file.'));
-    transaction.onabort = () => reject(collision
-      ? new Error('Une clé d’idempotence du lot est déjà utilisée pour une autre opération.')
-      : transaction.error ?? new Error('Mise en file annulée.'));
-  });
-};
-
-/**
- * Durable local outbox. It records intent only; it never contacts Firebase.
- * The caller must use the mutation id as an idempotency key when applying it.
- */
-export const syncOutbox = {
-  async enqueue(mutation: PendingSyncMutation): Promise<void> {
-    await persistBatch([mutation]);
-  },
-
-  /** Persists every intent in one IndexedDB transaction or persists none. */
-  async enqueueBatch(mutations: PendingSyncMutation[]): Promise<void> {
-    await persistBatch(mutations);
   },
   async listPending(storeId: string): Promise<PendingSyncMutation[]> {
     if (!storeId.trim() || storeId.includes('/')) throw new Error('Identifiant de boutique invalide.');
