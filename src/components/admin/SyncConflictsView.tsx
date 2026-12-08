@@ -1,0 +1,96 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { AlertTriangle, RefreshCw, Trash2 } from 'lucide-react';
+import { useBoutique } from '../../context/BoutiqueContext';
+import { syncOutbox, type PendingSyncMutation } from '../../services/syncOutbox';
+
+interface SyncConflictsViewProps {
+  storeId: string;
+}
+
+export const SyncConflictsView: React.FC<SyncConflictsViewProps> = ({ storeId }) => {
+  const { isAdminUnlocked, showToast } = useBoutique();
+  const [conflicts, setConflicts] = useState<PendingSyncMutation[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+
+  const refresh = useCallback(async () => {
+    if (!isAdminUnlocked || !storeId) {
+      setConflicts([]);
+      return;
+    }
+    setLoading(true);
+    setError('');
+    try {
+      setConflicts(await syncOutbox.listBlocked(storeId));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Impossible de lire les conflits locaux.');
+    } finally {
+      setLoading(false);
+    }
+  }, [isAdminUnlocked, storeId]);
+
+  useEffect(() => { void refresh(); }, [refresh]);
+
+  const discard = async (item: PendingSyncMutation) => {
+    const confirmed = window.confirm(
+      'Abandonner cette modification locale en attente ? Aucune donnée distante ne sera modifiée. Cette action est irréversible.'
+    );
+    if (!confirmed) return;
+    try {
+      const removed = await syncOutbox.discardConflict(storeId, item.id);
+      if (!removed) {
+        showToast('Le conflit n’est plus disponible ou ne correspond pas à cette boutique.', 'warning');
+      } else {
+        showToast('Modification locale en conflit abandonnée. Les données distantes sont intactes.', 'info');
+      }
+      await refresh();
+    } catch (cause) {
+      showToast(cause instanceof Error ? cause.message : 'Impossible de clôturer ce conflit.', 'error');
+    }
+  };
+
+  if (!isAdminUnlocked) {
+    return <section className="rounded-2xl border border-amber-200 bg-amber-50 p-5">
+      <div className="flex items-center gap-2 text-amber-900"><AlertTriangle className="h-5 w-5" /><h2 className="font-bold">Accès administrateur requis</h2></div>
+      <p className="mt-2 text-sm text-amber-800">Déverrouillez l’espace administrateur pour consulter les conflits de synchronisation de cette boutique.</p>
+    </section>;
+  }
+
+  return <section className="space-y-4">
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h2 className="text-xl font-black text-slate-900">Conflits de synchronisation</h2>
+        <p className="mt-1 text-sm text-slate-500">Modifications locales bloquées pour protéger les versions déjà enregistrées sur le cloud.</p>
+      </div>
+      <button type="button" onClick={() => void refresh()} disabled={loading}
+        className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50">
+        <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} /> Actualiser
+      </button>
+    </div>
+
+    {error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
+    {loading && <p className="text-sm text-slate-500">Lecture de la file locale…</p>}
+    {!loading && !error && conflicts.length === 0 && <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-6">
+      <p className="font-bold text-emerald-900">Aucun conflit en attente</p>
+      <p className="mt-1 text-sm text-emerald-800">Toutes les modifications actuellement bloquées ont été traitées ou aucune n’a été détectée sur cet appareil.</p>
+    </div>}
+
+    {conflicts.map(item => <article key={item.id} className="rounded-2xl border border-amber-200 bg-white p-4 shadow-sm">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2 text-amber-700"><AlertTriangle className="h-4 w-4 shrink-0" /><span className="text-xs font-extrabold uppercase tracking-wide">Conflit bloquant</span></div>
+          <h3 className="mt-2 font-bold text-slate-900">{item.entity} · {item.operation}</h3>
+          <p className="mt-1 break-all text-xs text-slate-500">Document : {item.documentId}</p>
+          {item.expectedRevision !== undefined && <p className="mt-1 text-xs text-slate-500">Révision locale attendue : {item.expectedRevision}</p>}
+          <p className="mt-2 text-xs text-slate-500">Détecté le {new Date(item.createdAt).toLocaleString('fr-FR')} · {item.attempts} tentative(s)</p>
+        </div>
+        <button type="button" onClick={() => void discard(item)}
+          className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-rose-200 px-3 py-2 text-xs font-bold text-rose-700 hover:bg-rose-50">
+          <Trash2 className="h-4 w-4" /> Abandonner cette modification
+        </button>
+      </div>
+      {item.lastError && <p className="mt-3 rounded-lg bg-amber-50 p-3 text-xs leading-5 text-amber-900">{item.lastError}</p>}
+      <p className="mt-3 text-[11px] leading-5 text-slate-500">Aucune réapplication automatique n’est proposée : comparez les données dans la boutique avant de saisir à nouveau une modification. L’abandon ne supprime que cette intention locale.</p>
+    </article>)}
+  </section>;
+};
