@@ -8,6 +8,7 @@ import { ExpensesView } from '../expenses/ExpensesView';
 import { StaffView } from './StaffView';
 import { MultiBoutiqueEmployeesView } from './MultiBoutiqueEmployeesView';
 import { SuppliersView } from '../suppliers/SuppliersView';
+import { SyncConflictsView } from './SyncConflictsView';
 import {
   BarChart3,
   Package,
@@ -19,18 +20,20 @@ import {
   Truck,
   Cloud,
   ChevronRight,
-  LayoutDashboard
+  LayoutDashboard,
+  AlertTriangle
 } from 'lucide-react';
 
-export type AdminTab = 'reports' | 'inventory' | 'sales' | 'customers' | 'expenses' | 'suppliers' | 'staff' | 'cloudEmployees';
+export type AdminTab = 'reports' | 'inventory' | 'sales' | 'customers' | 'expenses' | 'suppliers' | 'staff' | 'cloudEmployees' | 'syncConflicts';
 
 interface AdminViewProps {
   onOpenSettings: () => void;
   onSwitchToCaisse: () => void;
   onOpenCloudSync: () => void;
+  storeId: string;
 }
 
-export const AdminView: React.FC<AdminViewProps> = ({ onOpenSettings: _onOpenSettings, onSwitchToCaisse, onOpenCloudSync }) => {
+export const AdminView: React.FC<AdminViewProps> = ({ onOpenSettings: _onOpenSettings, onSwitchToCaisse, onOpenCloudSync, storeId }) => {
   const [adminTab, setAdminTab] = useState<AdminTab>('reports');
   const { settings } = useBoutique();
 
@@ -42,7 +45,8 @@ export const AdminView: React.FC<AdminViewProps> = ({ onOpenSettings: _onOpenSet
     { id: 'expenses', label: 'Dépenses', description: 'Charges de la boutique', icon: <Wallet className="w-4 h-4" /> },
     { id: 'suppliers', label: 'Fournisseurs', description: 'Partenaires & achats', icon: <Truck className="w-4 h-4" /> },
     { id: 'staff', label: 'Équipe', description: 'Caissiers et sécurité', icon: <UserCheck className="w-4 h-4" /> },
-    { id: 'cloudEmployees', label: 'Équipe réseau', description: 'Employés multiboutique', icon: <Cloud className="w-4 h-4" /> }
+    { id: 'cloudEmployees', label: 'Équipe réseau', description: 'Employés multiboutique', icon: <Cloud className="w-4 h-4" /> },
+    { id: 'syncConflicts', label: 'Synchronisation', description: 'Conflits à examiner', icon: <AlertTriangle className="w-4 h-4" /> }
   ];
 
   const activeItem = navItems.find((item) => item.id === adminTab) ?? navItems[0];
@@ -95,7 +99,7 @@ export const AdminView: React.FC<AdminViewProps> = ({ onOpenSettings: _onOpenSet
           <div className="mt-6 border-t border-white/10 pt-4">
             <div className="mb-3 flex items-center justify-between gap-3">
               <p className="text-[10px] font-extrabold uppercase tracking-[0.16em] text-white/40">Navigation principale</p>
-              <p className="hidden text-[10px] font-semibold text-emerald-200/60 sm:block">8 espaces de gestion</p>
+              <p className="hidden text-[10px] font-semibold text-emerald-200/60 sm:block">9 espaces de gestion</p>
             </div>
             <nav aria-label="Navigation de l’administration" className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               {navItems.map((item) => {
@@ -145,6 +149,7 @@ export const AdminView: React.FC<AdminViewProps> = ({ onOpenSettings: _onOpenSet
         {adminTab === 'suppliers' && <SuppliersView />}
         {adminTab === 'staff' && <StaffView />}
         {adminTab === 'cloudEmployees' && <MultiBoutiqueEmployeesView />}
+        {adminTab === 'syncConflicts' && <SyncConflictsView storeId={storeId} />}
       </div>
     </div>
   );
