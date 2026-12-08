@@ -154,3 +154,14 @@ test('separate coordinator instances serialize the same boutique through a share
   assert.equal(state.pending.length, 0);
   assert.equal(results[0].acknowledged + results[1].acknowledged, 1);
 });
+
+
+test('does not retry a failed mutation before its persisted retry time', async () => {
+  let writes = 0;
+  const deferred = job({ nextAttemptAt: new Date(Date.now() + 60_000).toISOString() });
+  const { state, coordinator } = harness([deferred], async () => { writes += 1; });
+  const result = await coordinator.synchronize('store-1');
+  assert.deepEqual(result, { processed: 0, acknowledged: 0, failed: 0, skipped: 1 });
+  assert.equal(writes, 0);
+  assert.equal(state.pending.length, 1);
+});
