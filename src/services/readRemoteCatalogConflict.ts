@@ -9,7 +9,7 @@ export interface RemoteCatalogConflictSnapshot {
 }
 
 /**
- * Read-only inspection of a blocked product/customer update.
+ * Read-only inspection of a blocked product/customer/supplier update.
  * Revalidates the current verified Firebase identity and active store membership.
  * This function never writes, retries, or changes the outbox.
  */
@@ -17,7 +17,7 @@ export const readRemoteCatalogConflict = async (
   mutation: PendingSyncMutation
 ): Promise<RemoteCatalogConflictSnapshot> => {
   if (mutation.operation !== 'update'
-    || (mutation.entity !== 'products' && mutation.entity !== 'customers')
+    || (mutation.entity !== 'products' && mutation.entity !== 'customers' && mutation.entity !== 'suppliers')
     || !mutation.storeId.trim()
     || mutation.storeId.includes('/')
     || !mutation.documentId.trim()
