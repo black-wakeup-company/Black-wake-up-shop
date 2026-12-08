@@ -701,3 +701,41 @@ test('an owner cannot use a collection query to enumerate another boutique', asy
   await assertFails(getDocs(collection(otherOwnerDb, 'stores', storeId, 'products')));
   await assertFails(getDocs(collection(otherOwnerDb, 'stores', storeId, 'members')));
 });
+
+
+test('Firebase adapter creates append-only stock movement events with verified actor identity', async () => {
+  const db = dbFor(cashierUid);
+  const adapter = createFirebaseSyncAdapter(db);
+  const actor = { uid: cashierUid, emailVerified: true, storeId, role: 'cashier', active: true };
+  const movement = {
+    id: 'adapter-movement-1',
+    productId: 'product-stock-1',
+    quantityDelta: -2,
+    reason: 'sale',
+    referenceId: 'sale-1',
+    createdAt: new Date().toISOString(),
+    createdBy: cashierUid
+  };
+  const mutation = {
+    id: 'job-stock-movement-1',
+    storeId,
+    entity: 'stockMovements',
+    operation: 'create',
+    documentId: movement.id,
+    payload: movement,
+    createdAt: new Date().toISOString(),
+    attempts: 0
+  };
+
+  await assertSucceeds(adapter.apply(mutation, actor));
+  await assertSucceeds(adapter.apply(mutation, actor));
+  const saved = await getDoc(doc(db, 'stores', storeId, 'stockMovements', movement.id));
+  assert.deepEqual(saved.data(), movement);
+
+  await assert.rejects(adapter.apply({
+    ...mutation,
+    id: 'job-stock-movement-forged',
+    documentId: 'forged-movement',
+    payload: { ...movement, id: 'forged-movement', createdBy: ownerUid }
+  }, actor), /auteur du mouvement/);
+});
