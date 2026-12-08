@@ -71,8 +71,12 @@ export const createSyncCoordinator = (
   getActor: () => Promise<SyncActor | null>,
   adapter: SyncAdapter,
   outbox: SyncOutboxPort = syncOutbox
-) => ({
-  async synchronize(storeId: string): Promise<SyncResult> {
+) => {
+  // Coalesce concurrent requests in this coordinator instance. This prevents
+  // two UI triggers in the same tab from applying the same queued mutation twice.
+  const inFlightByStore = new Map<string, Promise<SyncResult>>();
+
+  const runSynchronization = async (storeId: string): Promise<SyncResult> => {
     if (!storeId.trim() || storeId.includes('/')) throw new Error('Identifiant de boutique invalide.');
     const actor = await getActor();
     if (!actor) throw new Error('Aucun utilisateur connecté.');
@@ -103,5 +107,21 @@ export const createSyncCoordinator = (
       }
     }
     return result;
-  }
-});
+  };
+
+  return {
+    synchronize(storeId: string): Promise<SyncResult> {
+      const existing = inFlightByStore.get(storeId);
+      if (existing) return existing;
+
+      const operation = runSynchronization(storeId);
+      inFlightByStore.set(storeId, operation);
+      void operation.finally(() => {
+        if (inFlightByStore.get(storeId) === operation) inFlightByStore.delete(storeId);
+      }).catch(() => {
+        // The original promise remains responsible for surfacing failures.
+      });
+      return operation;
+    }
+  };
+};
