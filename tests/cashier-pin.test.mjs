@@ -4,7 +4,7 @@ import { createAdminPinVerifier } from '../src/utils/adminPinCrypto.ts';
 import { migrateCashierPin, verifyCashierPin } from '../src/utils/cashierPin.ts';
 
 test('legacy cashier PIN is migrated to a salted verifier without plaintext', async () => {
-  const legacyCashier = { id: 'c-1', name: 'Alice', pin: '0420', role: 'caissier' as const, active: true };
+  const legacyCashier = { id: 'c-1', name: 'Alice', pin: '0420', role: 'caissier', active: true };
   const migrated = await migrateCashierPin(legacyCashier);
 
   assert.equal(Object.hasOwn(migrated, 'pin'), false);
@@ -20,7 +20,7 @@ test('existing verifier is retained and any legacy plaintext field is stripped',
     name: 'Benoit',
     pin: '1111',
     pinVerifier: verifier,
-    role: 'caissier' as const,
+    role: 'caissier',
     active: true
   });
 
@@ -33,7 +33,7 @@ test('cashiers with no PIN remain unconfigured', async () => {
   const migrated = await migrateCashierPin({
     id: 'c-3',
     name: 'Aline',
-    role: 'caissier' as const,
+    role: 'caissier',
     active: true
   });
 
@@ -48,7 +48,7 @@ test('malformed legacy PIN fails migration instead of being silently discarded',
       id: 'c-4',
       name: 'David',
       pin: '12ab',
-      role: 'caissier' as const,
+      role: 'caissier',
       active: true
     }),
     /PIN caissier est invalide/
