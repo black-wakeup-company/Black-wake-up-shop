@@ -2,6 +2,8 @@ import type { AdminPinVerifier } from '../utils/adminPinCrypto';
 
 export interface Product {
   id: string;
+  /** Monotonic cloud revision; absent legacy records are treated as revision 0. */
+  revision?: number;
   name: string;
   sku: string;
   barcode: string;
@@ -26,6 +28,8 @@ export interface CartItem {
 
 export interface Customer {
   id: string;
+  /** Monotonic cloud revision; absent legacy records are treated as revision 0. */
+  revision?: number;
   name: string;
   phone: string;
   email?: string;
