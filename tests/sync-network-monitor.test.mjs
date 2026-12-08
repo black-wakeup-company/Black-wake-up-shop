@@ -41,16 +41,20 @@ test('triggers once on startup and again when the device reconnects', async () =
 
   await flush();
   assert.equal(calls, 1);
+  windowTarget.emit('boutiquepro:sync-requested');
+  await flush();
+  assert.equal(calls, 2);
   online = false;
   windowTarget.emit('online');
   await flush();
-  assert.equal(calls, 1);
+  assert.equal(calls, 2);
   online = true;
   windowTarget.emit('online');
   await flush();
-  assert.equal(calls, 2);
+  assert.equal(calls, 3);
   stop();
   assert.equal(windowTarget.count('online'), 0);
+  assert.equal(windowTarget.count('boutiquepro:sync-requested'), 0);
   assert.equal(documentTarget.count('visibilitychange'), 0);
 });
 
