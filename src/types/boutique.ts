@@ -132,6 +132,8 @@ export type SupplierPaymentMethod = Exclude<PaymentMethod, 'credit'>;
 
 export interface Supplier {
   id: string;
+  /** Monotonic cloud revision; absent legacy records are treated as revision 0. */
+  revision?: number;
   name: string;
   phone: string;
   email?: string;
