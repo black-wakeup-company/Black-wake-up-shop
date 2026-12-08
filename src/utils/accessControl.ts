@@ -32,6 +32,7 @@ export type ManagementCapability =
   | 'expenses:manage'
   | 'settings:manage'
   | 'security:manage'
+  | 'data:backup'
   | 'data:restore'
   | 'data:reset';
 
