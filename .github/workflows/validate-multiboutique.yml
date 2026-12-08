@@ -47,6 +47,9 @@ jobs:
       - name: Atomic sale enqueue tests
         run: npm run test:enqueue-sale
 
+      - name: Atomic sale recovery journal tests
+        run: npm run test:sale-journal
+
       - name: Sync network monitor tests
         run: npm run test:sync-monitor
 
