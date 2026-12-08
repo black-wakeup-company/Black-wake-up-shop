@@ -20,14 +20,13 @@ export const DEFAULT_SETTINGS: BoutiqueSettings = {
   taxEnabled: false,
   receiptFooterMessage: 'Merci pour votre confiance ! Échange sous 7 jours sur présentation du ticket.',
   cashierName: 'Amina (Gérante)',
-  adminPin: '1234'
+  adminPin: ''
 };
 
 export const DEFAULT_CASHIERS: Cashier[] = [
   {
     id: 'csh-1',
     name: 'Amina (Gérante)',
-    pin: '1234',
     role: 'admin',
     active: true,
     avatarColor: 'bg-emerald-600'
@@ -35,7 +34,6 @@ export const DEFAULT_CASHIERS: Cashier[] = [
   {
     id: 'csh-2',
     name: 'Lucas (Vendeur Caisse)',
-    pin: '0000',
     role: 'caissier',
     active: true,
     avatarColor: 'bg-sky-600'
@@ -43,7 +41,6 @@ export const DEFAULT_CASHIERS: Cashier[] = [
   {
     id: 'csh-3',
     name: 'Fatou (Vendeuse)',
-    pin: '1111',
     role: 'caissier',
     active: true,
     avatarColor: 'bg-violet-600'
