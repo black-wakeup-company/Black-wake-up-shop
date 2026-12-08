@@ -53,6 +53,9 @@ jobs:
       - name: Catalog sync mutation tests
         run: npm run test:catalog-sync
 
+      - name: Purchase order planner tests
+        run: npm run test:purchase-order
+
       - name: Purchase receipt planner tests
         run: npm run test:purchase-receipt
 
