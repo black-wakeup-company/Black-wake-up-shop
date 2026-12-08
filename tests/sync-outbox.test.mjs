@@ -43,6 +43,17 @@ test('rejects reusing an idempotency key for a different intent', async () => {
   assert.deepEqual(await syncOutbox.listPending(item.storeId), [item]);
 });
 
+test('persists a permanent conflict as blocked and retains its diagnostic', async () => {
+  const item = mutation();
+  await syncOutbox.enqueue(item);
+  await syncOutbox.recordConflict(item.storeId, item.id, new Error('Conflit de révision'));
+  const [blocked] = await syncOutbox.listPending(item.storeId);
+  assert.equal(blocked.blocked, true);
+  assert.equal(blocked.lastError, 'Conflit de révision');
+  assert.equal(blocked.attempts, 1);
+  assert.equal(blocked.nextAttemptAt, undefined);
+});
+
 test('records failures and removes a job only after acknowledgement', async () => {
   const item = mutation();
   await syncOutbox.enqueue(item);
