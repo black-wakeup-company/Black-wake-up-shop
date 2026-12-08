@@ -684,7 +684,16 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
 
   // Cashiers / Staff
   const setActiveCashier = (c: Cashier) => {
-    const secureCashier = cashiers.find((cashier) => cashier.id === c.id) || c;
+    const secureCashier = cashiers.find((cashier) => cashier.id === c.id);
+    if (!secureCashier || !secureCashier.active) {
+      showToast('Ce compte caissier est introuvable ou désactivé.', 'warning');
+      return;
+    }
+    if (secureCashier.id !== activeCashier.id) {
+      // Never carry an administrator session over to another staff identity.
+      setIsAdminUnlocked(false);
+      setWorkspaceModeState('caisse');
+    }
     setActiveCashierState(secureCashier);
     showToast(`Caissier actif : ${secureCashier.name}`, 'info');
   };
