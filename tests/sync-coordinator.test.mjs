@@ -145,8 +145,7 @@ test('separate coordinator instances serialize the same boutique through a share
 
   const first = firstCoordinator.synchronize('store-1');
   const second = secondCoordinator.synchronize('store-1');
-  await Promise.resolve();
-  await Promise.resolve();
+  await applyStarted;
   assert.equal(applyCalls, 1);
 
   releaseApply();
