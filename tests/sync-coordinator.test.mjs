@@ -86,8 +86,7 @@ test('coalesces concurrent sync requests for the same boutique', async () => {
   const first = coordinator.synchronize('store-1');
   const second = coordinator.synchronize('store-1');
   assert.equal(first, second);
-  await Promise.resolve();
-  await Promise.resolve();
+  await applyStarted;
   assert.equal(applyCalls, 1);
 
   releaseApply();
@@ -128,10 +127,13 @@ test('separate coordinator instances serialize the same boutique through a share
 
   let applyCalls = 0;
   let releaseApply;
+  let signalApplyStarted;
   const applyGate = new Promise(resolve => { releaseApply = resolve; });
+  const applyStarted = new Promise(resolve => { signalApplyStarted = resolve; });
   const adapter = {
     async apply() {
       applyCalls += 1;
+      signalApplyStarted();
       await applyGate;
     }
   };
