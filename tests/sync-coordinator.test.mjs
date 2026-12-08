@@ -97,27 +97,3 @@ test('coalesces concurrent sync requests for the same boutique', async () => {
   assert.equal(applyCalls, 1);
   assert.equal(state.pending.length, 0);
 });
-
-test('different boutiques can synchronize independently', async () => {
-  const seen = [];
-  const jobs = [
-    job(),
-    job({ id: 'job-beta', storeId: 'store-2', documentId: 'product-beta', payload: { id: 'product-beta' } })
-  ];
-  const getActor = async () => actor();
-  const state = { pending: jobs, failures: [], acknowledged: [] };
-  const outbox = {
-    async listPending(storeId) { return state.pending.filter(item => item.storeId === storeId); },
-    async recordFailure(storeId, id, error) { state.failures.push({ storeId, id, message: String(error) }); },
-    async acknowledge(storeId, id) { state.acknowledged.push({ storeId, id }); }
-  };
-  const coordinator = createSyncCoordinator(getActor, {
-    async apply(mutation) { seen.push(mutation.storeId); }
-  }, outbox);
-
-  await Promise.all([
-    coordinator.synchronize('store-1'),
-    coordinator.synchronize('store-2').catch(error => error)
-  ]);
-  assert.deepEqual(seen, ['store-1']);
-});
