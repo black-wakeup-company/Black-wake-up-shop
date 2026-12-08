@@ -73,3 +73,51 @@ test('rechecks the active identity between queued writes', async () => {
   assert.equal(result.skipped, 1);
   assert.equal(state.pending.length, 2);
 });
+
+test('coalesces concurrent sync requests for the same boutique', async () => {
+  let applyCalls = 0;
+  let releaseApply;
+  const applyGate = new Promise(resolve => { releaseApply = resolve; });
+  const { state, coordinator } = harness([job()], async () => {
+    applyCalls += 1;
+    await applyGate;
+  });
+
+  const first = coordinator.synchronize('store-1');
+  const second = coordinator.synchronize('store-1');
+  assert.equal(first, second);
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(applyCalls, 1);
+
+  releaseApply();
+  const [firstResult, secondResult] = await Promise.all([first, second]);
+  assert.deepEqual(firstResult, { processed: 1, acknowledged: 1, failed: 0, skipped: 0 });
+  assert.deepEqual(secondResult, firstResult);
+  assert.equal(applyCalls, 1);
+  assert.equal(state.pending.length, 0);
+});
+
+test('different boutiques can synchronize independently', async () => {
+  const seen = [];
+  const jobs = [
+    job(),
+    job({ id: 'job-beta', storeId: 'store-2', documentId: 'product-beta', payload: { id: 'product-beta' } })
+  ];
+  const getActor = async () => actor();
+  const state = { pending: jobs, failures: [], acknowledged: [] };
+  const outbox = {
+    async listPending(storeId) { return state.pending.filter(item => item.storeId === storeId); },
+    async recordFailure(storeId, id, error) { state.failures.push({ storeId, id, message: String(error) }); },
+    async acknowledge(storeId, id) { state.acknowledged.push({ storeId, id }); }
+  };
+  const coordinator = createSyncCoordinator(getActor, {
+    async apply(mutation) { seen.push(mutation.storeId); }
+  }, outbox);
+
+  await Promise.all([
+    coordinator.synchronize('store-1'),
+    coordinator.synchronize('store-2').catch(error => error)
+  ]);
+  assert.deepEqual(seen, ['store-1']);
+});
