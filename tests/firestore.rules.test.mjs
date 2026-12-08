@@ -352,6 +352,30 @@ test('cashier cannot delete sales or edit sales', async () => {
 });
 
 
+test('supplier records are owner/manager managed and require monotonic revisions', async () => {
+  const ownerDb = dbFor(ownerUid);
+  const supplierRef = doc(ownerDb, 'stores', storeId, 'suppliers', 'supplier-1');
+  await assertSucceeds(setDoc(supplierRef, {
+    id: 'supplier-1', name: 'Grossiste', active: true
+  }));
+  await assertSucceeds(updateDoc(supplierRef, {
+    id: 'supplier-1', name: 'Grossiste modifié', active: true, revision: 1
+  }));
+  await assertFails(updateDoc(supplierRef, {
+    id: 'supplier-1', name: 'Écrasement obsolète', active: true, revision: 1
+  }));
+
+  const cashierDb = dbFor(cashierUid);
+  await assertSucceeds(getDoc(doc(cashierDb, 'stores', storeId, 'suppliers', 'supplier-1')));
+  await assertFails(setDoc(doc(cashierDb, 'stores', storeId, 'suppliers', 'supplier-2'), {
+    id: 'supplier-2', name: 'Interdit'
+  }));
+  await assertFails(deleteDoc(supplierRef));
+  await assertFails(setDoc(doc(ownerDb, 'stores', storeId, 'suppliers', 'wrong-key'), {
+    id: 'supplier-3', name: 'Identité incohérente'
+  }));
+});
+
 test('stock movements are append-only and scoped to the active boutique', async () => {
   const db = dbFor(cashierUid);
   const movement = {
