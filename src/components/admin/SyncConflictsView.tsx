@@ -3,6 +3,7 @@ import { AlertTriangle, RefreshCw, Trash2 } from 'lucide-react';
 import { useBoutique } from '../../context/BoutiqueContext';
 import { syncOutbox, type PendingSyncMutation } from '../../services/syncOutbox';
 import { readRemoteCatalogConflict, type RemoteCatalogConflictSnapshot } from '../../services/readRemoteCatalogConflict';
+import { previewCatalogThreeWayMerge, type CatalogMergePreview } from '../../utils/catalogConflictMerge';
 
 interface SyncConflictsViewProps {
   storeId: string;
@@ -15,6 +16,7 @@ export const SyncConflictsView: React.FC<SyncConflictsViewProps> = ({ storeId })
   const [error, setError] = useState('');
   const [comparingId, setComparingId] = useState<string | null>(null);
   const [comparison, setComparison] = useState<{ mutationId: string; remote: RemoteCatalogConflictSnapshot } | null>(null);
+  const [mergePreview, setMergePreview] = useState<{ mutationId: string; result: CatalogMergePreview } | null>(null);
 
   const refresh = useCallback(async () => {
     if (!isAdminUnlocked || !storeId) {
@@ -37,6 +39,7 @@ export const SyncConflictsView: React.FC<SyncConflictsViewProps> = ({ storeId })
   const compare = async (item: PendingSyncMutation) => {
     setComparingId(item.id);
     setComparison(null);
+    setMergePreview(null);
     try {
       const remote = await readRemoteCatalogConflict(item);
       setComparison({ mutationId: item.id, remote });
@@ -44,6 +47,16 @@ export const SyncConflictsView: React.FC<SyncConflictsViewProps> = ({ storeId })
       showToast(cause instanceof Error ? cause.message : 'Comparaison distante impossible.', 'error');
     } finally {
       setComparingId(null);
+    }
+  };
+
+  const prepareMergePreview = (item: PendingSyncMutation) => {
+    if (comparison?.mutationId !== item.id || !comparison.remote.exists || !comparison.remote.data || !item.basePayload || !item.payload) return;
+    try {
+      const result = previewCatalogThreeWayMerge(item.basePayload, item.payload, comparison.remote.data);
+      setMergePreview({ mutationId: item.id, result });
+    } catch (cause) {
+      showToast(cause instanceof Error ? cause.message : 'Prévisualisation impossible.', 'error');
     }
   };
 
@@ -132,9 +145,26 @@ export const SyncConflictsView: React.FC<SyncConflictsViewProps> = ({ storeId })
             })}</tbody>
           </table></div>
           <p className="mt-2 text-[11px] leading-5 text-sky-900">Les différences sont surlignées. Cette comparaison ne fusionne, ne réapplique et ne modifie aucune donnée.</p>
+          {item.basePayload && <button type="button" onClick={() => prepareMergePreview(item)}
+            className="mt-3 inline-flex min-h-10 items-center rounded-lg border border-sky-300 bg-white px-3 py-2 text-xs font-bold text-sky-800 hover:bg-sky-100">
+            Prévisualiser une fusion à trois versions
+          </button>}
         </>}
       </div>}
-      {item.lastError && <p className="mt-3 rounded-lg bg-amber-50 p-3 text-xs leading-5 text-amber-900">{item.lastError}</p>}
+      {mergePreview?.mutationId === item.id && <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
+        <h4 className="text-sm font-extrabold text-slate-900">Aperçu de fusion — aucune écriture effectuée</h4>
+        {mergePreview.result.canMergeAutomatically ? <>
+          <p className="mt-1 text-xs font-semibold text-emerald-800">Fusion sans conflit de champs détectée.</p>
+          <p className="mt-1 text-xs text-slate-600">Champs modifiés localement : {mergePreview.result.localChanges.join(', ') || 'aucun'}.</p>
+          <p className="mt-1 text-xs text-slate-600">Champs modifiés à distance : {mergePreview.result.remoteChanges.join(', ') || 'aucun'}.</p>
+          <pre className="mt-3 max-h-64 overflow-auto rounded-lg bg-slate-900 p-3 text-[11px] text-slate-100">{JSON.stringify(mergePreview.result.merged, null, 2)}</pre>
+        </> : <>
+          <p className="mt-1 text-xs font-semibold text-amber-800">Fusion automatique refusée : modification concurrente des mêmes champs.</p>
+          <p className="mt-1 text-xs text-slate-700">Champs à arbitrer manuellement : {mergePreview.result.conflictingFields.join(', ')}.</p>
+        </>}
+        <p className="mt-2 text-[11px] leading-5 text-slate-500">Cet aperçu est informatif. La mutation reste bloquée et aucun changement n’est envoyé au cloud.</p>
+      </div>}
+      {item.lastError} && <p className="mt-3 rounded-lg bg-amber-50 p-3 text-xs leading-5 text-amber-900">{item.lastError}</p>}
       <p className="mt-3 text-[11px] leading-5 text-slate-500">Aucune réapplication automatique n’est proposée : comparez les données dans la boutique avant de saisir à nouveau une modification. L’abandon ne supprime que cette intention locale.</p>
     </article>)}
   </section>;
