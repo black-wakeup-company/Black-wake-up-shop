@@ -111,8 +111,64 @@ const validateMutation = (mutation: PendingSyncMutation): void => {
  * Durable local outbox. It records intent only; it never contacts Firebase.
  * The caller must use the mutation id as an idempotency key when applying it.
  */
+const hasSameIntent = (previous: PendingSyncMutation, mutation: PendingSyncMutation): boolean =>
+  previous.storeId === mutation.storeId
+  && previous.entity === mutation.entity
+  && previous.operation === mutation.operation
+  && previous.documentId === mutation.documentId
+  && JSON.stringify(previous.payload ?? null) === JSON.stringify(mutation.payload ?? null);
+
+const persistBatch = async (mutations: PendingSyncMutation[]): Promise<void> => {
+  if (mutations.length === 0) return;
+  mutations.forEach(validateMutation);
+  const ids = new Set<string>();
+  for (const mutation of mutations) {
+    if (ids.has(mutation.id)) throw new Error('La file contient plusieurs opérations avec la même clé d’idempotence.');
+    ids.add(mutation.id);
+  }
+  const storeId = mutations[0].storeId;
+  if (mutations.some(mutation => mutation.storeId !== storeId)) {
+    throw new Error('Un lot de synchronisation ne peut concerner qu’une seule boutique.');
+  }
+
+  const database = await openDatabase();
+  await new Promise<void>((resolve, reject) => {
+    const transaction = database.transaction(STORE_NAME, 'readwrite');
+    const store = transaction.objectStore(STORE_NAME);
+    let collision = false;
+    for (const mutation of mutations) {
+      const existing = store.get(mutation.id);
+      existing.onsuccess = () => {
+        const previous = existing.result as PendingSyncMutation | undefined;
+        if (!previous) {
+          store.add(mutation);
+        } else if (!hasSameIntent(previous, mutation)) {
+          collision = true;
+          transaction.abort();
+        }
+      };
+    }
+    transaction.oncomplete = () => resolve();
+    transaction.onerror = () => reject(transaction.error ?? new Error('Échec de mise en file.'));
+    transaction.onabort = () => reject(collision
+      ? new Error('Une clé d’idempotence du lot est déjà utilisée pour une autre opération.')
+      : transaction.error ?? new Error('Mise en file annulée.'));
+  });
+};
+
+/**
+ * Durable local outbox. It records intent only; it never contacts Firebase.
+ * The caller must use the mutation id as an idempotency key when applying it.
+ */
 export const syncOutbox = {
   async enqueue(mutation: PendingSyncMutation): Promise<void> {
+    await persistBatch([mutation]);
+  },
+
+  /** Persists every intent in one IndexedDB transaction or persists none. */
+  async enqueueBatch(mutations: PendingSyncMutation[]): Promise<void> {
+    await persistBatch(mutations);
+  },
     validateMutation(mutation);
     const database = await openDatabase();
     await new Promise<void>((resolve, reject) => {
