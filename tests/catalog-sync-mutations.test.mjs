@@ -29,16 +29,17 @@ test('rejects invalid tenant, document identity, and timestamp', () => {
 test('builds ordered revision-aware update intents for products and customers', () => {
   const productUpdate = buildCatalogUpdateMutation('store-1', 'products', {
     ...product, name: 'Riz modifié', revision: 1
-  }, 0);
+  }, 0, product);
   const nextProductUpdate = buildCatalogUpdateMutation('store-1', 'products', {
     ...product, name: 'Riz final', revision: 2
-  }, 1);
+  }, 1, { ...product, name: 'Riz modifié', revision: 1 });
   const customerUpdate = buildCatalogUpdateMutation('store-1', 'customers', {
     ...customer, name: 'Client modifié', revision: 0
-  }, 0);
+  }, 0, customer);
 
   assert.equal(productUpdate.operation, 'update');
   assert.equal(productUpdate.expectedRevision, 0);
+  assert.deepEqual(productUpdate.basePayload, product);
   assert.equal(productUpdate.id, 'products-update:prod-1:0000000001');
   assert.equal(nextProductUpdate.id, 'products-update:prod-1:0000000002');
   assert.equal(customerUpdate.expectedRevision, 0);
@@ -46,6 +47,7 @@ test('builds ordered revision-aware update intents for products and customers', 
 });
 
 test('rejects invalid expected revision for catalog updates', () => {
-  assert.throws(() => buildCatalogUpdateMutation('store-1', 'products', product, -1));
-  assert.throws(() => buildCatalogUpdateMutation('store-1', 'customers', customer, 1.5));
+  assert.throws(() => buildCatalogUpdateMutation('store-1', 'products', product, -1, product));
+  assert.throws(() => buildCatalogUpdateMutation('store-1', 'customers', customer, 1.5, customer));
+  assert.throws(() => buildCatalogUpdateMutation('store-1', 'customers', customer, 0, { ...customer, revision: 2 }), /état de référence/);
 });
