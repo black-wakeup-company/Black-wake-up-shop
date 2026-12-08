@@ -4,8 +4,8 @@ import { planSupplierRefund } from '../src/services/supplierRefundPlanner.ts';
 
 const supplier = { id: 'sup-1', name: 'Fournisseur A', phone: '', active: true, createdAt: '2026-01-01' };
 const base = {
-  supplier, amount: 10, currency: 'USD' as const, exchangeRateUsed: 2800,
-  paymentMethod: 'mobile_money' as const,
+  supplier, amount: 10, currency: 'USD', exchangeRateUsed: 2800,
+  paymentMethod: 'mobile_money',
   allocations: [{ purchaseOrderId: 'PO-1', amount: 28000 }],
   outstandingByOrder: { 'PO-1': 50000 },
   refundId: 'RF-1', date: '2026-12-08T10:00:00.000Z', receivedBy: 'cashier-1'
