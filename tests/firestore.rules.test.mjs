@@ -432,16 +432,53 @@ test('Firebase adapter rejects a conflicting create without overwriting existing
   assert.equal(saved.data().name, 'Valeur originale');
 });
 
-test('Firebase adapter leaves updates and deletes disabled', async () => {
+test('Firebase adapter applies a versioned product update and accepts an identical retry', async () => {
+  const db = dbFor(ownerUid);
+  const adapter = createFirebaseSyncAdapter(db);
+  const actor = { uid: ownerUid, emailVerified: true, storeId, role: 'owner', active: true };
+  const target = doc(db, 'stores', storeId, 'products', 'versioned-product');
+  await setDoc(target, { id: 'versioned-product', name: 'Avant', stockQuantity: 3 });
+
+  const mutation = {
+    id: 'job-product-update-1', storeId, entity: 'products', operation: 'update',
+    documentId: 'versioned-product', expectedRevision: 0,
+    payload: { id: 'versioned-product', name: 'Après', stockQuantity: 3 },
+    createdAt: new Date().toISOString(), attempts: 0
+  };
+  await assertSucceeds(adapter.apply(mutation, actor));
+  await assertSucceeds(adapter.apply(mutation, actor));
+  const saved = await getDoc(target);
+  assert.deepEqual(saved.data(), {
+    id: 'versioned-product', name: 'Après', stockQuantity: 3, revision: 1
+  });
+});
+
+test('Firebase adapter rejects a stale product update without overwriting the newer revision', async () => {
+  const db = dbFor(ownerUid);
+  const adapter = createFirebaseSyncAdapter(db);
+  const target = doc(db, 'stores', storeId, 'products', 'stale-product');
+  await setDoc(target, { id: 'stale-product', name: 'Version distante', revision: 2 });
+  await assert.rejects(adapter.apply({
+    id: 'job-stale-update', storeId, entity: 'products', operation: 'update',
+    documentId: 'stale-product', expectedRevision: 1,
+    payload: { id: 'stale-product', name: 'Écrasement interdit' },
+    createdAt: new Date().toISOString(), attempts: 0
+  }, { uid: ownerUid, emailVerified: true, storeId, role: 'owner', active: true }), /Conflit de révision/);
+  assert.equal((await getDoc(target)).data().name, 'Version distante');
+});
+
+test('Firebase adapter keeps deletes disabled and requires an expected revision for updates', async () => {
   const adapter = createFirebaseSyncAdapter(dbFor(ownerUid));
   const actor = { uid: ownerUid, emailVerified: true, storeId, role: 'owner', active: true };
-  for (const operation of ['update', 'delete']) {
-    await assert.rejects(adapter.apply({
-      id: `job-${operation}`, storeId, entity: 'products', operation,
-      documentId: 'p1', payload: operation === 'update' ? { name: 'Nouveau' } : undefined,
-      createdAt: new Date().toISOString(), attempts: 0
-    }, actor), /contrôle de version/);
-  }
+  await assert.rejects(adapter.apply({
+    id: 'job-delete', storeId, entity: 'products', operation: 'delete',
+    documentId: 'p1', createdAt: new Date().toISOString(), attempts: 0
+  }, actor), /contrôle de version/);
+  await assert.rejects(adapter.apply({
+    id: 'job-update-no-revision', storeId, entity: 'products', operation: 'update',
+    documentId: 'p1', payload: { id: 'p1', name: 'Nouveau' },
+    createdAt: new Date().toISOString(), attempts: 0
+  }, actor), /Révision attendue absente/);
 });
 
 test('Firebase adapter cannot bypass Firestore role rules', async () => {
