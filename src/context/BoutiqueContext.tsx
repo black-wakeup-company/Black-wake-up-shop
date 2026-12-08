@@ -503,7 +503,7 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
   useEffect(() => {
     if (!securityReady) return;
     try {
-      const { pin: _legacyPin, ...safeActiveCashier } = activeCashier;
+      const { pin: _legacyPin, pinVerifier: _verifier, ...safeActiveCashier } = activeCashier;
       localStorage.setItem(storageKey('ACTIVE_CASHIER'), JSON.stringify(safeActiveCashier));
     } catch (e) {
       console.warn('Storage error', e);
