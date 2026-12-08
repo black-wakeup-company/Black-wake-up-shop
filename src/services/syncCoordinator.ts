@@ -15,7 +15,7 @@ export interface SyncAdapter {
   /**
    * Must apply one mutation idempotently using mutation.id as its idempotency
    * key. It must reject conflicting creates/updates rather than overwrite data.
-   * This coordinator deliberately does not provide a Firebase adapter yet.
+   * The Firebase adapter applies this contract with Firestore transactions.
    */
   apply(mutation: PendingSyncMutation, actor: SyncActor): Promise<void>;
 }
