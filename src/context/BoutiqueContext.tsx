@@ -4,6 +4,10 @@ import { mergeRestoredSettings } from '../utils/mergeRestoredSettings';
 import { mergeTenantSettings } from '../utils/mergeTenantSettings';
 import { verifyStoreAdminPin, saveStoreAdminPin } from '../services/adminPinService';
 import { auth } from '../services/firebase';
+import { doc, getDoc, getFirestore } from 'firebase/firestore';
+import { createSyncCoordinator } from '../services/syncCoordinator';
+import { createFirebaseSyncAdapter } from '../services/firebaseSyncAdapter';
+import { startSyncNetworkMonitor } from '../services/syncNetworkMonitor';
 import { syncOutbox } from '../services/syncOutbox';
 import { buildSaleSyncMutations } from '../services/saleSyncMutations';
 import { createAdminPinVerifier, verifyAdminPin } from '../utils/adminPinCrypto';
@@ -454,6 +458,46 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
   const removeToast = (id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   };
+
+  // Deliver queued sale and stock events only after local recovery and identity checks.
+  useEffect(() => {
+    if (!isTenant || !storeId || !saleRecoveryReady) return;
+    const database = getFirestore(auth.app);
+    const coordinator = createSyncCoordinator(async () => {
+      const user = auth.currentUser;
+      if (!user) return null;
+      const token = await user.getIdTokenResult();
+      const membershipSnapshot = await getDoc(
+        doc(database, 'stores', storeId, 'members', user.uid)
+      );
+      if (!membershipSnapshot.exists()) return null;
+      const membership = membershipSnapshot.data();
+      const role = membership.role;
+      if (role !== 'owner' && role !== 'manager' && role !== 'cashier') return null;
+      return {
+        uid: user.uid,
+        emailVerified: token.claims.email_verified === true && user.emailVerified,
+        storeId,
+        role,
+        active: membership.active === true
+      };
+    }, createFirebaseSyncAdapter(database));
+
+    return startSyncNetworkMonitor(async () => {
+      const result = await coordinator.synchronize(storeId);
+      if (result.failed > 0) {
+        showToast(
+          `${result.failed} opération(s) de vente en attente de synchronisation. Elles seront réessayées automatiquement.`,
+          'warning'
+        );
+      }
+    }, {
+      online: typeof navigator !== 'undefined' ? navigator.onLine : false,
+      visible: typeof document !== 'undefined' ? document.visibilityState === 'visible' : false,
+      windowTarget: window,
+      documentTarget: document
+    });
+  }, [isTenant, storeId, saleRecoveryReady]);
 
   // Migrate legacy plaintext PINs before any security-sensitive state is persisted.
   // Replay durable sale snapshots before allowing another checkout.
