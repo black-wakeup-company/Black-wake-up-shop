@@ -16,6 +16,7 @@ import type {
   Sale,
   Expense,
   CashSession,
+  Supplier,
   BoutiqueSettings,
   StockMovement
 } from '../types/boutique';
@@ -27,7 +28,8 @@ export type StoreCollection =
   | 'customers'
   | 'sales'
   | 'expenses'
-  | 'cashSessions';
+  | 'cashSessions'
+  | 'suppliers';
 
 export interface StoreDocumentMap {
   products: Product;
@@ -35,6 +37,7 @@ export interface StoreDocumentMap {
   sales: Sale;
   expenses: Expense;
   cashSessions: CashSession;
+  suppliers: Supplier;
 }
 
 const requireAuthenticatedUser = (user?: User): User => {
