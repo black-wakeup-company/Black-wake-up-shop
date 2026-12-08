@@ -30,3 +30,33 @@ export const buildCatalogCreateMutation = (
     attempts: 0
   };
 };
+
+/** Builds a revision-checked update intent; revision zero supports legacy documents. */
+export const buildCatalogUpdateMutation = (
+  storeId: string,
+  entity: 'products' | 'customers',
+  record: SyncableNewRecord,
+  expectedRevision: number
+): PendingSyncMutation => {
+  const normalizedStoreId = storeId.trim();
+  if (!normalizedStoreId || normalizedStoreId.includes('/')) {
+    throw new Error('Identifiant de boutique invalide.');
+  }
+  if (!record.id || record.id !== record.id.trim() || record.id.includes('/')) {
+    throw new Error('Identifiant de document invalide.');
+  }
+  if (!Number.isInteger(expectedRevision) || expectedRevision < 0) {
+    throw new Error('Révision attendue invalide.');
+  }
+  return {
+    id: entity + '-update:' + record.id + ':' + String(expectedRevision + 1).padStart(10, '0'),
+    storeId: normalizedStoreId,
+    entity,
+    operation: 'update',
+    documentId: record.id,
+    expectedRevision,
+    payload: { ...record },
+    createdAt: new Date().toISOString(),
+    attempts: 0
+  };
+};
