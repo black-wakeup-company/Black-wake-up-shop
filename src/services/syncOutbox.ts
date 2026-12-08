@@ -365,6 +365,64 @@ export const syncOutbox = {
     });
   },
 
+  /**
+   * Atomically replaces one blocked local intent with a freshly reviewed intent.
+   * The old conflict is retained unless the replacement can be inserted in the
+   * same IndexedDB transaction. This method never contacts the remote service.
+   */
+  async replaceConflict(
+    storeId: string,
+    blockedId: string,
+    replacement: PendingSyncMutation
+  ): Promise<void> {
+    if (!storeId.trim() || storeId.includes('/')) throw new Error('Identifiant de boutique invalide.');
+    validateMutation(replacement);
+    if (replacement.storeId !== storeId || replacement.id === blockedId || replacement.blocked) {
+      throw new Error('La nouvelle opération ne correspond pas au remplacement demandé.');
+    }
+    const database = await openDatabase();
+    await new Promise<void>((resolve, reject) => {
+      const transaction = database.transaction(STORE_NAME, 'readwrite');
+      const store = transaction.objectStore(STORE_NAME);
+      const previousRequest = store.get(blockedId);
+      const replacementRequest = store.get(replacement.id);
+      let invalid = false;
+      let reason = 'Le conflit local n’est plus disponible pour remplacement.';
+      let checked = 0;
+      const finishCheck = () => {
+        checked += 1;
+        if (checked !== 2 || invalid) return;
+        const previous = previousRequest.result as PendingSyncMutation | undefined;
+        const existingReplacement = replacementRequest.result as PendingSyncMutation | undefined;
+        if (!previous || previous.storeId !== storeId || previous.blocked !== true) {
+          invalid = true;
+          reason = 'Le conflit local n’est plus disponible pour remplacement.';
+          transaction.abort();
+          return;
+        }
+        if (existingReplacement) {
+          invalid = true;
+          reason = 'La nouvelle clé d’idempotence existe déjà dans la file.';
+          transaction.abort();
+          return;
+        }
+        store.add(replacement);
+        store.delete(blockedId);
+      };
+      previousRequest.onsuccess = finishCheck;
+      replacementRequest.onsuccess = finishCheck;
+      previousRequest.onerror = () => transaction.abort();
+      replacementRequest.onerror = () => transaction.abort();
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(invalid
+        ? new Error(reason)
+        : transaction.error ?? new Error('Remplacement atomique du conflit impossible.'));
+      transaction.onabort = () => reject(invalid
+        ? new Error(reason)
+        : transaction.error ?? new Error('Remplacement atomique du conflit annulé.'));
+    });
+  },
+
   async recordConflict(storeId: string, id: string, error: unknown): Promise<void> {
     const database = await openDatabase();
     await new Promise<void>((resolve, reject) => {
