@@ -453,6 +453,34 @@ test('Firebase adapter applies a versioned product update and accepts an identic
   });
 });
 
+test('Firebase adapter version-controls customer updates for an authorized cashier', async () => {
+  const db = dbFor(cashierUid);
+  const adapter = createFirebaseSyncAdapter(db);
+  const target = doc(db, 'stores', storeId, 'customers', 'versioned-customer');
+  await setDoc(target, { id: 'versioned-customer', name: 'Client avant' });
+  await assertSucceeds(adapter.apply({
+    id: 'job-customer-update', storeId, entity: 'customers', operation: 'update',
+    documentId: 'versioned-customer', expectedRevision: 0,
+    payload: { id: 'versioned-customer', name: 'Client après' },
+    createdAt: new Date().toISOString(), attempts: 0
+  }, { uid: cashierUid, emailVerified: true, storeId, role: 'cashier', active: true }));
+  assert.deepEqual((await getDoc(target)).data(), {
+    id: 'versioned-customer', name: 'Client après', revision: 1
+  });
+});
+
+test('Firestore rules reject product and customer updates that do not advance revision', async () => {
+  const db = dbFor(ownerUid);
+  const productRef = doc(db, 'stores', storeId, 'products', 'revision-guard-product');
+  const customerRef = doc(db, 'stores', storeId, 'customers', 'revision-guard-customer');
+  await setDoc(productRef, { id: 'revision-guard-product', name: 'P', revision: 4 });
+  await setDoc(customerRef, { id: 'revision-guard-customer', name: 'C', revision: 2 });
+  await assertFails(updateDoc(productRef, { name: 'Bypass sans révision' }));
+  await assertFails(updateDoc(customerRef, { name: 'Bypass sans révision' }));
+  await assertSucceeds(updateDoc(productRef, { name: 'Révision valide', revision: 5 }));
+  await assertSucceeds(updateDoc(customerRef, { name: 'Révision valide', revision: 3 }));
+});
+
 test('Firebase adapter rejects a stale product update without overwriting the newer revision', async () => {
   const db = dbFor(ownerUid);
   const adapter = createFirebaseSyncAdapter(db);
