@@ -43,6 +43,7 @@ export interface ToastMessage {
 }
 
 interface BoutiqueContextType {
+  saleRecoveryReady: boolean;
   // Workspace Mode (Caisse vs Admin)
   workspaceMode: WorkspaceMode;
   setWorkspaceMode: (mode: WorkspaceMode) => void;
@@ -415,6 +416,7 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
   });
 
   const [securityReady, setSecurityReady] = useState(false);
+  const [saleRecoveryReady, setSaleRecoveryReady] = useState(!isTenant);
 
   // Cash Session
   const [cashSession, setCashSession] = useState<CashSession>(() => {
@@ -454,10 +456,14 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
   };
 
   // Migrate legacy plaintext PINs before any security-sensitive state is persisted.
-  // Replay durable sale snapshots after an interrupted local commit.
+  // Replay durable sale snapshots before allowing another checkout.
   useEffect(() => {
-    if (!isTenant || !storeId) return;
+    if (!isTenant || !storeId) {
+      setSaleRecoveryReady(true);
+      return;
+    }
     let cancelled = false;
+    setSaleRecoveryReady(false);
     const recoverCommittedSales = async () => {
       try {
         const records = await syncOutbox.listPendingSaleCommits(storeId);
@@ -474,9 +480,13 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
           setSales(recoveredSales);
           await syncOutbox.completeSaleCommit(storeId, record.syncId);
         }
+        if (!cancelled) setSaleRecoveryReady(true);
       } catch (error) {
         console.error('Sale journal recovery failed', error);
-        showToast('Une vente doit être restaurée. Ne videz pas les données de cette boutique.', 'error');
+        if (!cancelled) {
+          setSaleRecoveryReady(false);
+          showToast('Restauration de vente inachevée : encaissement temporairement bloqué.', 'error');
+        }
       }
     };
     void recoverCommittedSales();
@@ -1083,6 +1093,11 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
     changeCurrency?: 'FC' | 'USD';
     notes?: string;
   }): Promise<Sale | null> => {
+    if (!saleRecoveryReady) {
+      showToast('Restauration des ventes en cours ou requise. Réessayez après sa résolution.', 'warning');
+      return null;
+    }
+
     if (cart.length === 0) {
       showToast('Le panier est vide', 'warning');
       return null;
@@ -1527,6 +1542,7 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
       value={{
         workspaceMode,
         setWorkspaceMode,
+        saleRecoveryReady,
         isAdminUnlocked,
         unlockAdmin,
         needsAdminPinSetup,
