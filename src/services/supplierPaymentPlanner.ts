@@ -56,7 +56,7 @@ export const planSupplierPayment = (input: SupplierPaymentPlanInput): SupplierPa
     id: input.paymentId,
     supplierId: input.supplier.id,
     date: input.date,
-    type: 'payment',
+    type: allocations.length === 0 ? 'advance' : 'payment',
     amount: input.amount,
     currency: input.currency,
     exchangeRateUsed: input.exchangeRateUsed,
