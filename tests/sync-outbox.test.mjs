@@ -69,6 +69,40 @@ test('rejects forbidden operations, malformed payloads and mismatched document t
   );
 });
 
+test('requires a non-negative expected revision for update mutations', async () => {
+  const item = mutation({
+    id: 'product-update-revision-1',
+    operation: 'update',
+    expectedRevision: 0,
+    payload: { id: 'product-001', name: 'Café modifié' }
+  });
+  await syncOutbox.enqueue(item);
+  assert.deepEqual(await syncOutbox.listPending(item.storeId), [item]);
+  await assert.rejects(syncOutbox.enqueue(mutation({
+    operation: 'update', expectedRevision: -1
+  })), /Révision attendue invalide/);
+  await assert.rejects(syncOutbox.enqueue(mutation({
+    operation: 'update'
+  })), /Révision attendue invalide/);
+  await assert.rejects(syncOutbox.enqueue(mutation({
+    operation: 'create', expectedRevision: 0
+  })), /ne s’applique qu’aux modifications/);
+});
+
+test('idempotency treats different expected revisions as different update intents', async () => {
+  const item = mutation({
+    id: 'product-update-idempotency',
+    operation: 'update',
+    expectedRevision: 2,
+    payload: { id: 'product-001', name: 'Version trois' }
+  });
+  await syncOutbox.enqueue(item);
+  await assert.rejects(syncOutbox.enqueue({
+    ...item,
+    expectedRevision: 3
+  }), /clé d’idempotence/);
+});
+
 test('uses the technical sync id for sales while preserving the receipt number', async () => {
   const item = mutation({
     entity: 'sales',
