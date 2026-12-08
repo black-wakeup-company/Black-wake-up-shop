@@ -53,6 +53,8 @@ test('local reset rejects malformed tenant identifiers before deleting data', as
 });
 
 test('local reset removes only pending sync intents for the selected boutique', async () => {
+  const original = globalThis.localStorage;
+  globalThis.localStorage = createStorage();
   const alpha = {
     id: 'reset-alpha-job',
     storeId: 'owner-alpha',
@@ -74,7 +76,12 @@ test('local reset removes only pending sync intents for the selected boutique', 
   await syncOutbox.enqueue(beta);
 
   const result = await resetTenantLocalData('owner-alpha');
-  assert.equal(result.pendingSyncItemsRemoved, 1);
-  assert.deepEqual(await syncOutbox.listPending('owner-alpha'), []);
-  assert.deepEqual(await syncOutbox.listPending('owner-beta'), [beta]);
+  try {
+    assert.equal(result.pendingSyncItemsRemoved, 1);
+    assert.deepEqual(await syncOutbox.listPending('owner-alpha'), []);
+    assert.deepEqual(await syncOutbox.listPending('owner-beta'), [beta]);
+  } finally {
+    if (original === undefined) delete globalThis.localStorage;
+    else globalThis.localStorage = original;
+  }
 });
