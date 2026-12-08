@@ -127,10 +127,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, o
     if (!file) return;
 
     const reader = new FileReader();
-    reader.onload = (event) => {
+    reader.onload = async (event) => {
       const content = event.target?.result as string;
-      if (content) {
-        importDatabaseJSON(content);
+      if (content && await importDatabaseJSON(content)) {
         onClose();
       }
     };
