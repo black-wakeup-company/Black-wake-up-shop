@@ -53,6 +53,7 @@ interface BoutiqueContextType {
   isScreenLocked: boolean;
   lockScreen: () => void;
   unlockScreen: (pin: string) => Promise<boolean>;
+  canUnlockScreenAsOwner: boolean;
   unlockScreenAsOwner: () => void;
 
   // Currency & Taux du jour
@@ -259,7 +260,20 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
 
   // This provider is mounted only after the verified Google owner passes OwnerGate.
   // Allow that authenticated owner to recover a locked tenant workspace when no cashier PIN exists.
+  const canUnlockScreenAsOwner = Boolean(
+    isTenant
+    && storeId
+    && auth.currentUser
+    && auth.currentUser.emailVerified
+    && auth.currentUser.uid === storeId
+  );
+
   const unlockScreenAsOwner = () => {
+    const owner = auth.currentUser;
+    if (!isTenant || !storeId || !owner || !owner.emailVerified || owner.uid !== storeId) {
+      showToast('Une session Google vérifiée du propriétaire est nécessaire pour cette action.', 'error');
+      return;
+    }
     setIsScreenLocked(false);
     try {
       localStorage.setItem(storageKey('WORKSPACE_MODE') + ':locked', 'false');
@@ -1389,6 +1403,7 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
         isScreenLocked,
         lockScreen,
         unlockScreen,
+        canUnlockScreenAsOwner,
         unlockScreenAsOwner,
         exchangeRateUSD,
         updateExchangeRate,
