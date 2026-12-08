@@ -84,7 +84,7 @@ const validateMutation = (mutation: PendingSyncMutation): void => {
   if (!['create', 'update', 'delete'].includes(mutation.operation)) {
     throw new Error('Opération de synchronisation invalide.');
   }
-  if (!['products', 'customers', 'sales', 'expenses', 'cashSessions', 'stockMovements', 'settings'].includes(mutation.entity)) {
+  if (!['products', 'customers', 'suppliers', 'sales', 'expenses', 'cashSessions', 'stockMovements', 'settings'].includes(mutation.entity)) {
     throw new Error('Type de donnée à synchroniser invalide.');
   }
   if ((mutation.entity === 'stockMovements' && mutation.operation !== 'create')
