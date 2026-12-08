@@ -77,9 +77,12 @@ test('rechecks the active identity between queued writes', async () => {
 test('coalesces concurrent sync requests for the same boutique', async () => {
   let applyCalls = 0;
   let releaseApply;
+  let signalApplyStarted;
   const applyGate = new Promise(resolve => { releaseApply = resolve; });
+  const applyStarted = new Promise(resolve => { signalApplyStarted = resolve; });
   const { state, coordinator } = harness([job()], async () => {
     applyCalls += 1;
+    signalApplyStarted();
     await applyGate;
   });
 
