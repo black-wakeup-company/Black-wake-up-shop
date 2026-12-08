@@ -4,7 +4,7 @@ import { Supplier } from '../../types/boutique';
 import { Building2, Search, Plus, Pencil, Archive, X, Phone, Mail, MapPin, Users, Truck } from 'lucide-react';
 
 export const SuppliersView: React.FC = () => {
-  const { suppliers, purchaseOrders, products, addSupplier, updateSupplier, archiveSupplier, receivePurchaseOrder, createPurchaseOrder, exchangeRateUSD, formatMoney, showToast } = useBoutique();
+  const { suppliers, purchaseOrders, products, addSupplier, updateSupplier, archiveSupplier, receivePurchaseOrder, createPurchaseOrder, exchangeRateUSD, showToast } = useBoutique();
   const [search, setSearch] = useState('');
   const [showArchived, setShowArchived] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
