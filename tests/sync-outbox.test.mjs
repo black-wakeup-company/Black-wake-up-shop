@@ -58,7 +58,9 @@ test('lists blocked conflicts by boutique and only discards an explicitly blocke
   const blocked = mutation({ id: 'blocked-conflict', blocked: true, lastError: 'Conflit de révision' });
   const ordinary = mutation({ id: 'ordinary-pending' });
   const otherStore = mutation({ id: 'other-store-blocked', blocked: true });
-  await syncOutbox.enqueueBatch([blocked, ordinary, otherStore]);
+  await syncOutbox.enqueue(blocked);
+  await syncOutbox.enqueue(ordinary);
+  await syncOutbox.enqueue(otherStore);
   assert.deepEqual(await syncOutbox.listBlocked(blocked.storeId), [blocked]);
   assert.deepEqual(await syncOutbox.listBlocked(otherStore.storeId), [otherStore]);
   assert.equal(await syncOutbox.discardConflict(blocked.storeId, ordinary.id), false);
