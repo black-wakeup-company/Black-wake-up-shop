@@ -310,7 +310,9 @@ export const StaffView: React.FC = () => {
                   autoComplete="new-password"
                   maxLength={4}
                   required={!editingCashier}
-                  placeholder={editingCashier ? 'Vide = conserver le PIN actuel' : 'Saisir 4 chiffres'}
+                  placeholder={editingCashier
+                    ? (editingCashier.pinVerifier ? 'Vide = conserver le PIN actuel' : 'Saisir un PIN de 4 chiffres')
+                    : 'Saisir 4 chiffres'}
                   value={formPin}
                   onChange={(e) => setFormPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
                   className="w-full text-xs font-mono font-bold px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-slate-900"
