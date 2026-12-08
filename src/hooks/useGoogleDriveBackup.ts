@@ -16,7 +16,7 @@ import {
 
 export function useGoogleDriveBackup(
   getSnapshotData: () => string,
-  onRestoreData: (jsonData: string) => boolean,
+  onRestoreData: (jsonData: string) => Promise<boolean>,
   showToast: (msg: string, type?: 'success' | 'info' | 'warning' | 'error') => void,
   storeId: string
 ) {
@@ -127,7 +127,7 @@ export function useGoogleDriveBackup(
     try {
       const jsonContent = await downloadDriveBackupContent(file.id);
       const restorePayload = extractScopedDriveBackup(jsonContent, storeId);
-      const success = onRestoreData(restorePayload);
+      const success = await onRestoreData(restorePayload);
       if (success) {
         showToast(`Données restaurées depuis "${file.name}" avec succès !`, 'success');
       }
