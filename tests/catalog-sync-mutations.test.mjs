@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildCatalogCreateMutation } from '../src/services/catalogSyncMutations.ts';
+import { buildCatalogCreateMutation, buildCatalogUpdateMutation } from '../src/services/catalogSyncMutations.ts';
 
 const product = { id: 'prod-1', name: 'Riz', createdAt: '2026-12-08T08:00:00.000Z' };
 const customer = { id: 'cust-1', name: 'Client', createdAt: '2026-12-08T08:01:00.000Z' };
@@ -24,4 +24,28 @@ test('rejects invalid tenant, document identity, and timestamp', () => {
   assert.throws(() => buildCatalogCreateMutation('../other', 'products', product));
   assert.throws(() => buildCatalogCreateMutation('store-1', 'products', { ...product, id: 'bad/id' }));
   assert.throws(() => buildCatalogCreateMutation('store-1', 'customers', { ...customer, createdAt: 'invalid' }));
+});
+
+test('builds ordered revision-aware update intents for products and customers', () => {
+  const productUpdate = buildCatalogUpdateMutation('store-1', 'products', {
+    ...product, name: 'Riz modifié', revision: 1
+  }, 0);
+  const nextProductUpdate = buildCatalogUpdateMutation('store-1', 'products', {
+    ...product, name: 'Riz final', revision: 2
+  }, 1);
+  const customerUpdate = buildCatalogUpdateMutation('store-1', 'customers', {
+    ...customer, name: 'Client modifié', revision: 0
+  }, 0);
+
+  assert.equal(productUpdate.operation, 'update');
+  assert.equal(productUpdate.expectedRevision, 0);
+  assert.equal(productUpdate.id, 'products-update:prod-1:0000000001');
+  assert.equal(nextProductUpdate.id, 'products-update:prod-1:0000000002');
+  assert.equal(customerUpdate.expectedRevision, 0);
+  assert.equal(customerUpdate.entity, 'customers');
+});
+
+test('rejects invalid expected revision for catalog updates', () => {
+  assert.throws(() => buildCatalogUpdateMutation('store-1', 'products', product, -1));
+  assert.throws(() => buildCatalogUpdateMutation('store-1', 'customers', customer, 1.5));
 });
