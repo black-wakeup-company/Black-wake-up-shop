@@ -53,6 +53,9 @@ jobs:
       - name: Catalog sync mutation tests
         run: npm run test:catalog-sync
 
+      - name: Catalog conflict merge preview tests
+        run: npm run test:catalog-conflict-merge
+
       - name: Sync network monitor tests
         run: npm run test:sync-monitor
 
