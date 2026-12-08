@@ -4,6 +4,8 @@ import { mergeRestoredSettings } from '../utils/mergeRestoredSettings';
 import { mergeTenantSettings } from '../utils/mergeTenantSettings';
 import { verifyStoreAdminPin, saveStoreAdminPin } from '../services/adminPinService';
 import { auth } from '../services/firebase';
+import { syncOutbox } from '../services/syncOutbox';
+import { buildSaleSyncMutations } from '../services/saleSyncMutations';
 import { createAdminPinVerifier, verifyAdminPin } from '../utils/adminPinCrypto';
 import { migrateCashierPin, verifyCashierPin } from '../utils/cashierPin';
 import { canPerformManagementAction, isEligibleStaffAdministrator, isLastActiveAdministrator, ManagementCapability } from '../utils/accessControl';
@@ -108,7 +110,7 @@ interface BoutiqueContextType {
     changeGiven?: number;
     changeCurrency?: 'FC' | 'USD';
     notes?: string;
-  }) => Sale | null;
+  }) => Promise<Sale | null>;
   refundSale: (saleId: string) => void;
   lastCompletedSale: Sale | null;
   setLastCompletedSale: (sale: Sale | null) => void;
@@ -452,6 +454,35 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
   };
 
   // Migrate legacy plaintext PINs before any security-sensitive state is persisted.
+  // Replay durable sale snapshots after an interrupted local commit.
+  useEffect(() => {
+    if (!isTenant || !storeId) return;
+    let cancelled = false;
+    const recoverCommittedSales = async () => {
+      try {
+        const records = await syncOutbox.listPendingSaleCommits(storeId);
+        for (const record of records) {
+          if (cancelled) return;
+          const recoveredProducts = record.products as Product[];
+          const recoveredCustomers = record.customers as Customer[];
+          const recoveredSales = record.sales as Sale[];
+          localStorage.setItem(storageKey('PRODUCTS'), JSON.stringify(recoveredProducts));
+          localStorage.setItem(storageKey('CUSTOMERS'), JSON.stringify(recoveredCustomers));
+          localStorage.setItem(storageKey('SALES'), JSON.stringify(recoveredSales));
+          setProducts(recoveredProducts);
+          setCustomers(recoveredCustomers);
+          setSales(recoveredSales);
+          await syncOutbox.completeSaleCommit(storeId, record.syncId);
+        }
+      } catch (error) {
+        console.error('Sale journal recovery failed', error);
+        showToast('Une vente doit être restaurée. Ne videz pas les données de cette boutique.', 'error');
+      }
+    };
+    void recoverCommittedSales();
+    return () => { cancelled = true; };
+  }, [isTenant, storeId]);
+
   useEffect(() => {
     let cancelled = false;
 
@@ -1035,7 +1066,7 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
   };
 
   // Sales
-  const completeSale = ({
+  const completeSale = async ({
     paymentMethod,
     paidInCurrency = 'FC',
     exchangeRateUsed = settings.exchangeRateUSD || 2850,
@@ -1051,7 +1082,7 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
     changeGiven?: number;
     changeCurrency?: 'FC' | 'USD';
     notes?: string;
-  }): Sale | null => {
+  }): Promise<Sale | null> => {
     if (cart.length === 0) {
       showToast('Le panier est vide', 'warning');
       return null;
@@ -1134,39 +1165,58 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
       notes
     };
 
-    setProducts((prev) =>
-      prev.map((p) => {
-        const itemSold = cart.find((it) => it.product.id === p.id);
-        if (itemSold) {
+    const nextProducts = products.map((product) => {
+      const itemSold = cart.find((item) => item.product.id === product.id);
+      return itemSold
+        ? { ...product, stockQuantity: Math.max(0, product.stockQuantity - itemSold.quantity) }
+        : product;
+    });
+    const nextCustomers = selectedCustomer
+      ? customers.map((customer) => {
+          if (customer.id !== selectedCustomer.id) return customer;
+          const pointsEarned = Math.floor(newSale.total / 5);
+          const addedDebt = paymentMethod === 'credit' ? newSale.total : 0;
           return {
-            ...p,
-            stockQuantity: Math.max(0, p.stockQuantity - itemSold.quantity)
+            ...customer,
+            totalSpent: customer.totalSpent + newSale.total,
+            ordersCount: customer.ordersCount + 1,
+            loyaltyPoints: customer.loyaltyPoints + pointsEarned,
+            debtBalance: customer.debtBalance + addedDebt
           };
-        }
-        return p;
-      })
-    );
-
-    if (selectedCustomer) {
-      const pointsEarned = Math.floor(newSale.total / 5);
-      setCustomers((prev) =>
-        prev.map((c) => {
-          if (c.id === selectedCustomer.id) {
-            const addedDebt = paymentMethod === 'credit' ? newSale.total : 0;
-            return {
-              ...c,
-              totalSpent: c.totalSpent + newSale.total,
-              ordersCount: c.ordersCount + 1,
-              loyaltyPoints: c.loyaltyPoints + pointsEarned,
-              debtBalance: c.debtBalance + addedDebt
-            };
-          }
-          return c;
         })
-      );
+      : customers;
+    const nextSales = [newSale, ...sales];
+
+    if (isTenant) {
+      const actorUid = auth.currentUser?.uid;
+      if (!storeId || !actorUid) {
+        showToast('Session boutique invalide : vente non enregistrée. Reconnectez-vous.', 'error');
+        return null;
+      }
+      try {
+        const mutations = buildSaleSyncMutations(newSale, { storeId, actorUid });
+        await syncOutbox.commitSale(mutations, {
+          syncId,
+          storeId,
+          createdAt: newSale.date,
+          sale: newSale as unknown as Record<string, unknown>,
+          products: nextProducts,
+          customers: nextCustomers,
+          sales: nextSales
+        });
+        localStorage.setItem(storageKey('PRODUCTS'), JSON.stringify(nextProducts));
+        localStorage.setItem(storageKey('CUSTOMERS'), JSON.stringify(nextCustomers));
+        localStorage.setItem(storageKey('SALES'), JSON.stringify(nextSales));
+      } catch (error) {
+        console.error('Sale durable commit failed', error);
+        showToast('Impossible de sécuriser la vente localement. Le panier est conservé.', 'error');
+        return null;
+      }
     }
 
-    setSales((prev) => [newSale, ...prev]);
+    setProducts(nextProducts);
+    setCustomers(nextCustomers);
+    setSales(nextSales);
     setLastCompletedSale(newSale);
     clearCart();
 
