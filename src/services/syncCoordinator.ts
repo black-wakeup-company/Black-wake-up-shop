@@ -26,6 +26,21 @@ export interface SyncOutboxPort {
   acknowledge(storeId: string, id: string): Promise<void>;
 }
 
+export interface SyncLockPort {
+  runExclusive<T>(name: string, task: () => Promise<T>): Promise<T>;
+}
+
+const browserSyncLock: SyncLockPort = {
+  async runExclusive<T>(name: string, task: () => Promise<T>): Promise<T> {
+    if (typeof navigator !== 'undefined' && navigator.locks?.request) {
+      return navigator.locks.request(name, { mode: 'exclusive' }, task);
+    }
+    // Older browsers retain same-instance protection; cross-tab locking is
+    // enabled automatically where the Web Locks API is available.
+    return task();
+  }
+};
+
 export interface SyncResult {
   processed: number;
   acknowledged: number;
@@ -70,7 +85,8 @@ const validatePermission = (mutation: PendingSyncMutation, actor: SyncActor): vo
 export const createSyncCoordinator = (
   getActor: () => Promise<SyncActor | null>,
   adapter: SyncAdapter,
-  outbox: SyncOutboxPort = syncOutbox
+  outbox: SyncOutboxPort = syncOutbox,
+  lock: SyncLockPort = browserSyncLock
 ) => {
   // Coalesce concurrent requests in this coordinator instance. This prevents
   // two UI triggers in the same tab from applying the same queued mutation twice.
@@ -114,7 +130,7 @@ export const createSyncCoordinator = (
       const existing = inFlightByStore.get(storeId);
       if (existing) return existing;
 
-      const operation = runSynchronization(storeId);
+      const operation = lock.runExclusive(`boutiquepro:sync:${storeId}`, () => runSynchronization(storeId));
       inFlightByStore.set(storeId, operation);
       void operation.finally(() => {
         if (inFlightByStore.get(storeId) === operation) inFlightByStore.delete(storeId);
