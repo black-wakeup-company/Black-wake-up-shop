@@ -23,6 +23,7 @@ export interface SyncAdapter {
 export interface SyncOutboxPort {
   listPending(storeId: string): Promise<PendingSyncMutation[]>;
   recordFailure(storeId: string, id: string, error: unknown): Promise<void>;
+  recordConflict(storeId: string, id: string, error: unknown): Promise<void>;
   acknowledge(storeId: string, id: string): Promise<void>;
 }
 
@@ -46,6 +47,7 @@ export interface SyncResult {
   acknowledged: number;
   failed: number;
   skipped: number;
+  conflicts: number;
 }
 
 const permissions: Record<SyncEntity, Record<SyncOperation, SyncRole[]>> = {
@@ -100,8 +102,8 @@ export const createSyncCoordinator = (
 
     const queued = await outbox.listPending(storeId);
     const now = Date.now();
-    const pending = queued.filter(mutation => !mutation.nextAttemptAt || Date.parse(mutation.nextAttemptAt) <= now);
-    const result: SyncResult = { processed: 0, acknowledged: 0, failed: 0, skipped: queued.length - pending.length };
+    const pending = queued.filter(mutation => !mutation.blocked && (!mutation.nextAttemptAt || Date.parse(mutation.nextAttemptAt) <= now));
+    const result: SyncResult = { processed: 0, acknowledged: 0, failed: 0, skipped: queued.length - pending.length, conflicts: 0 };
 
     for (const mutation of pending) {
       result.processed += 1;
@@ -116,7 +118,12 @@ export const createSyncCoordinator = (
         await outbox.acknowledge(storeId, mutation.id);
         result.acknowledged += 1;
       } catch (error) {
-        await outbox.recordFailure(storeId, mutation.id, error);
+        if (error instanceof Error && /Conflit de|Révision .*invalide|Révision attendue/.test(error.message)) {
+          await outbox.recordConflict(storeId, mutation.id, error);
+          result.conflicts += 1;
+        } else {
+          await outbox.recordFailure(storeId, mutation.id, error);
+        }
         result.failed += 1;
         if (error instanceof Error && /boutique active|Utilisateur non authentifié|Session expirée|Adresse email|Adhésion/.test(error.message)) {
           result.skipped += pending.length - result.processed;
