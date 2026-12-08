@@ -25,7 +25,8 @@
     "test:sale-journal": "node --import tsx --test tests/sale-commit-journal.test.mjs",
     "test:catalog-sync": "node --import tsx --test tests/catalog-sync-mutations.test.mjs",
     "test:catalog-conflict-merge": "node --import tsx --test tests/catalog-conflict-merge.test.mjs",
-    "test:purchase-receipt": "node --import tsx --test tests/purchase-receipt-planner.test.mjs"
+    "test:purchase-receipt": "node --import tsx --test tests/purchase-receipt-planner.test.mjs",
+    "test:purchase-journal": "node --import tsx --test tests/purchase-receipt-journal.test.mjs"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
