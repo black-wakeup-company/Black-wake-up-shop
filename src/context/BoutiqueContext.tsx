@@ -674,6 +674,14 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
     showToast('Session Administrateur verrouillée. Retour à la Caisse.', 'info');
   };
 
+  // Central guard: management mutations require an authenticated admin session.
+  // UI visibility is not a security boundary; context actions enforce the same rule.
+  const requireAdminAccess = (operation: string): boolean => {
+    if (isAdminUnlocked && workspaceMode === 'admin') return true;
+    showToast(`Accès refusé : PIN administrateur requis pour ${operation}.`, 'warning');
+    return false;
+  };
+
   // Cashiers / Staff
   const setActiveCashier = (c: Cashier) => {
     const secureCashier = cashiers.find((cashier) => cashier.id === c.id) || c;
@@ -682,6 +690,7 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
   };
 
   const addCashier = async (cData: Omit<Cashier, 'id' | 'pinVerifier'> & { pin: string }): Promise<void> => {
+    if (!requireAdminAccess('la gestion du personnel')) return;
     if (!securityReady) throw new Error('La sécurité locale est encore en cours de préparation.');
     if (!/^\d{4}$/.test(cData.pin)) {
       throw new Error('Le PIN caissier doit contenir exactement 4 chiffres.');
@@ -698,6 +707,7 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
   };
 
   const updateCashier = async (id: string, cData: Partial<Omit<Cashier, 'pinVerifier'>>): Promise<void> => {
+    if (!requireAdminAccess('la gestion du personnel')) return;
     if (!securityReady) throw new Error('La sécurité locale est encore en cours de préparation.');
     const { pin, ...cashierFields } = cData;
     const secureFields: Partial<Cashier> = { ...cashierFields };
@@ -731,6 +741,7 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
   };
 
   const deleteCashier = (id: string) => {
+    if (!requireAdminAccess('la gestion du personnel')) return;
     if (cashiers.length <= 1) {
       showToast('Impossible de supprimer le dernier utilisateur', 'warning');
       return;
@@ -754,6 +765,7 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
 
   // Product Actions
   const addProduct = (prodData: Omit<Product, 'id' | 'createdAt'>) => {
+    if (!requireAdminAccess('la gestion des articles')) return;
     const newProduct: Product = {
       ...prodData,
       id: 'prod-' + Date.now(),
@@ -764,6 +776,7 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
   };
 
   const updateProduct = (id: string, updatedFields: Partial<Product>) => {
+    if (!requireAdminAccess('la modification des articles')) return;
     setProducts((prev) =>
       prev.map((p) => (p.id === id ? { ...p, ...updatedFields } : p))
     );
@@ -778,6 +791,7 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
   };
 
   const deleteProduct = (id: string) => {
+    if (!requireAdminAccess('la suppression des articles')) return;
     const prod = products.find((p) => p.id === id);
     setProducts((prev) => prev.filter((p) => p.id !== id));
     removeFromCart(id);
@@ -785,6 +799,7 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
   };
 
   const adjustStock = (id: string, delta: number, reason?: string) => {
+    if (!requireAdminAccess('l’ajustement du stock')) return;
     setProducts((prev) =>
       prev.map((p) => {
         if (p.id === id) {
@@ -803,6 +818,7 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
 
   // Supplier directory
   const addSupplier = (supplierData: Omit<Supplier, 'id' | 'createdAt' | 'updatedAt'>): Supplier | null => {
+    if (!requireAdminAccess('la gestion des fournisseurs')) return null;
     const cleanName = supplierData.name.trim();
     if (!cleanName) {
       showToast('Le nom du fournisseur est obligatoire.', 'warning');
@@ -835,6 +851,7 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
   };
 
   const updateSupplier = (id: string, fields: Partial<Supplier>) => {
+    if (!requireAdminAccess('la modification des fournisseurs')) return;
     const current = suppliers.find((supplier) => supplier.id === id);
     if (!current) {
       showToast('Fournisseur introuvable.', 'error');
@@ -863,6 +880,7 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
   };
 
   const archiveSupplier = (id: string) => {
+    if (!requireAdminAccess('l’archivage des fournisseurs')) return;
     const supplier = suppliers.find((item) => item.id === id);
     if (!supplier) return;
     if (purchaseOrders.some((order) => order.supplierId === id && order.status !== 'cancelled')) {
@@ -942,6 +960,7 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
   };
 
   const updateCustomer = (id: string, updatedFields: Partial<Customer>) => {
+    if (!requireAdminAccess('la modification des fiches clients')) return;
     setCustomers((prev) =>
       prev.map((c) => (c.id === id ? { ...c, ...updatedFields } : c))
     );
@@ -952,6 +971,7 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
   };
 
   const settleCustomerDebt = (customerId: string, amount: number) => {
+    if (!requireAdminAccess('l’enregistrement des règlements de dette')) return;
     setCustomers((prev) =>
       prev.map((c) => {
         if (c.id === customerId) {
@@ -1139,6 +1159,7 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
   };
 
   const refundSale = (saleId: string) => {
+    if (!requireAdminAccess('le remboursement des ventes')) return;
     const sale = sales.find((s) => s.id === saleId);
     if (!sale) return;
 
@@ -1187,6 +1208,7 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
 
   // Expenses
   const addExpense = (expData: Omit<Expense, 'id'>) => {
+    if (!requireAdminAccess('l’enregistrement des dépenses')) return;
     const newExp: Expense = {
       ...expData,
       id: 'exp-' + Date.now()
@@ -1196,6 +1218,7 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
   };
 
   const deleteExpense = (id: string) => {
+    if (!requireAdminAccess('la suppression des dépenses')) return;
     setExpenses((prev) => prev.filter((e) => e.id !== id));
     showToast('Dépense supprimée', 'info');
   };
@@ -1244,6 +1267,7 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
 
   // Settings
   const updateSettings = (newSettings: Partial<BoutiqueSettings>) => {
+    if (!requireAdminAccess('la modification des paramètres')) return;
     const { adminPin: _legacyPin, adminPinVerifier: _localVerifier, ...safeSettings } = newSettings;
     setSettings((prev) => ({
       ...prev,
@@ -1255,6 +1279,7 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
   };
 
   const setAdminPin = async (pin: string): Promise<void> => {
+    if (!requireAdminAccess('la modification du PIN administrateur')) return;
     if (!/^\d{4}$/.test(pin)) {
       throw new Error('Le PIN administrateur doit contenir exactement 4 chiffres.');
     }
@@ -1405,6 +1430,7 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
   };
 
   const resetAllData = () => {
+    if (!requireAdminAccess('la réinitialisation des données')) return;
     setProducts(isTenant ? [] : DEFAULT_PRODUCTS);
     setCustomers(isTenant ? [] : DEFAULT_CUSTOMERS);
     setSales(isTenant ? [] : DEFAULT_SALES);
