@@ -44,6 +44,9 @@ jobs:
       - name: Tenant local storage isolation tests
         run: npm run test:tenant-storage
 
+      - name: Tenant local reset isolation tests
+        run: npm run test:reset-tenant-local-data
+
       - name: Google Drive backup scope tests
         run: npm run test:drive-backup-scope
 
