@@ -164,7 +164,7 @@ export const SyncConflictsView: React.FC<SyncConflictsViewProps> = ({ storeId })
         </>}
         <p className="mt-2 text-[11px] leading-5 text-slate-500">Cet aperçu est informatif. La mutation reste bloquée et aucun changement n’est envoyé au cloud.</p>
       </div>}
-      {item.lastError} && <p className="mt-3 rounded-lg bg-amber-50 p-3 text-xs leading-5 text-amber-900">{item.lastError}</p>}
+      {item.lastError && <p className="mt-3 rounded-lg bg-amber-50 p-3 text-xs leading-5 text-amber-900">{item.lastError}</p>}
       <p className="mt-3 text-[11px] leading-5 text-slate-500">Aucune réapplication automatique n’est proposée : comparez les données dans la boutique avant de saisir à nouveau une modification. L’abandon ne supprime que cette intention locale.</p>
     </article>)}
   </section>;
