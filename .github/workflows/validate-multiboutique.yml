@@ -53,6 +53,9 @@ jobs:
       - name: Catalog sync mutation tests
         run: npm run test:catalog-sync
 
+      - name: Purchase receipt planner tests
+        run: npm run test:purchase-receipt
+
       - name: Catalog conflict merge preview tests
         run: npm run test:catalog-conflict-merge
 
