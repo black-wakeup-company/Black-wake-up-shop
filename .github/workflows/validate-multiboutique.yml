@@ -56,6 +56,9 @@ jobs:
       - name: Purchase order planner tests
         run: npm run test:purchase-order
 
+      - name: Supplier payment planner tests
+        run: npm run test:supplier-payment
+
       - name: Purchase receipt planner tests
         run: npm run test:purchase-receipt
 
