@@ -79,11 +79,14 @@ test('coalesces repeated triggers while a sync run is active', async () => {
   const windowTarget = new Target();
   const documentTarget = new Target();
   let release;
+  let signalSecondRun;
   const gate = new Promise(resolve => { release = resolve; });
+  const secondRunStarted = new Promise(resolve => { signalSecondRun = resolve; });
   let calls = 0;
   const stop = startSyncNetworkMonitor(async () => {
     calls += 1;
     if (calls === 1) await gate;
+    if (calls === 2) signalSecondRun();
   }, { online: true, visible: true, windowTarget, documentTarget });
 
   await flush();
@@ -91,7 +94,7 @@ test('coalesces repeated triggers while a sync run is active', async () => {
   documentTarget.emit('visibilitychange');
   assert.equal(calls, 1);
   release();
-  await flush();
+  await secondRunStarted;
   assert.equal(calls, 2);
   stop();
 });
