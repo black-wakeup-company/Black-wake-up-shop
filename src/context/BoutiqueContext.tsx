@@ -6,6 +6,7 @@ import { verifyStoreAdminPin, saveStoreAdminPin } from '../services/adminPinServ
 import { auth } from '../services/firebase';
 import { createAdminPinVerifier, verifyAdminPin } from '../utils/adminPinCrypto';
 import { migrateCashierPin, verifyCashierPin } from '../utils/cashierPin';
+import { isEligibleStaffAdministrator, isLastActiveAdministrator } from '../utils/accessControl';
 import {
   Product,
   CartItem,
@@ -640,7 +641,7 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
 
     // An administrator staff account may enter the management workspace with its own
     // personal PIN. The boutique owner PIN remains an independent recovery credential.
-    const staffAdminPinValid = activeCashier?.active && activeCashier.role === 'admin'
+    const staffAdminPinValid = isEligibleStaffAdministrator(activeCashier)
       ? await verifyCashierPin(pin.trim(), activeCashier).catch(() => false)
       : false;
 
@@ -710,10 +711,8 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
     const existingCashier = cashiers.find((cashier) => cashier.id === id);
     if (!existingCashier) throw new Error('Compte caissier introuvable.');
 
-    const demotingLastAdmin = existingCashier.active
-      && existingCashier.role === 'admin'
-      && cashierFields.role === 'caissier'
-      && cashiers.filter((cashier) => cashier.active && cashier.role === 'admin').length <= 1;
+    const demotingLastAdmin = cashierFields.role === 'caissier'
+      && isLastActiveAdministrator(cashiers, id);
     if (demotingLastAdmin) {
       throw new Error('Impossible de retirer le rôle du dernier administrateur actif.');
     }
@@ -738,11 +737,7 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
     }
     const target = cashiers.find((cashier) => cashier.id === id);
     if (!target) return;
-    if (
-      target.active
-      && target.role === 'admin'
-      && cashiers.filter((cashier) => cashier.active && cashier.role === 'admin').length <= 1
-    ) {
+    if (isLastActiveAdministrator(cashiers, id)) {
       showToast('Impossible de supprimer le dernier administrateur actif.', 'warning');
       return;
     }
