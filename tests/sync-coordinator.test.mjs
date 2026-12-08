@@ -20,10 +20,6 @@ const harness = (jobs, apply = async () => {}, getActor = async () => actor()) =
       state.conflicts.push({ storeId, id, message: String(error) });
       state.pending = state.pending.map(item => item.id === id ? { ...item, blocked: true } : item);
     },
-    async recordConflict(storeId, id, error) {
-      state.conflicts.push({ storeId, id, message: String(error) });
-      state.pending = state.pending.map(item => item.id === id ? { ...item, blocked: true } : item);
-    },
     async acknowledge(storeId, id) {
       state.acknowledged.push({ storeId, id });
       state.pending = state.pending.filter(item => !(item.storeId === storeId && item.id === id));
@@ -125,7 +121,7 @@ test('coalesces concurrent sync requests for the same boutique', async () => {
 
   releaseApply();
   const [firstResult, secondResult] = await Promise.all([first, second]);
-  assert.deepEqual(firstResult, { processed: 1, acknowledged: 1, failed: 0, skipped: 0 });
+  assert.deepEqual(firstResult, { processed: 1, acknowledged: 1, failed: 0, skipped: 0, conflicts: 0 });
   assert.deepEqual(secondResult, firstResult);
   assert.equal(applyCalls, 1);
   assert.equal(state.pending.length, 0);
@@ -153,6 +149,7 @@ test('separate coordinator instances serialize the same boutique through a share
   const outbox = {
     async listPending(storeId) { return state.pending.filter(item => item.storeId === storeId); },
     async recordFailure(storeId, id, error) { state.failures.push({ storeId, id, message: String(error) }); },
+    async recordConflict(storeId, id, error) { state.conflicts.push({ storeId, id, message: String(error) }); },
     async acknowledge(storeId, id) {
       state.acknowledged.push({ storeId, id });
       state.pending = state.pending.filter(item => !(item.storeId === storeId && item.id === id));
