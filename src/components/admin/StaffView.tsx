@@ -228,7 +228,7 @@ export const StaffView: React.FC = () => {
                 </td>
 
                 <td className="py-3 px-4 font-mono text-slate-600">
-                  ••••
+                  {c.pinVerifier ? '••••' : <span className="font-sans text-[11px] text-amber-700">À configurer</span>}
                 </td>
 
                 <td className="py-3 px-4">
