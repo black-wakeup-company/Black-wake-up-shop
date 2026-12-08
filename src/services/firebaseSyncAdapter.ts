@@ -80,13 +80,12 @@ const validatePayload = (
 /**
  * Safe first-stage Firebase adapter.
  *
- * Only CREATE is enabled. A transaction reads the target before writing:
- * - missing target: create it;
- * - identical existing target: treat as an idempotent retry;
- * - different existing target: reject without overwriting.
- *
- * Updates/deletes remain deliberately disabled until the outbox carries an
- * expected revision and the conflict policy is covered by tests.
+ * CREATE is idempotent and never overwrites an existing different document.
+ * Product/customer UPDATE uses an expected revision in a Firestore transaction:
+ * - matching revision: write the complete next document with revision + 1;
+ * - exact already-applied retry: acknowledge idempotently;
+ * - stale or missing document: reject as a conflict.
+ * Other updates and all deletes remain disabled pending their own policies.
  * The coordinator invokes this adapter after identity and role checks.
  */
 export const createFirebaseSyncAdapter = (database: Firestore = db): SyncAdapter => ({
