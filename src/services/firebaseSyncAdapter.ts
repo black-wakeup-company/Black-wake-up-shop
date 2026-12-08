@@ -94,9 +94,11 @@ export const createFirebaseSyncAdapter = (database: Firestore = db): SyncAdapter
     if (mutation.storeId !== actor.storeId) {
       throw new Error('La mutation ne correspond pas à la boutique authentifiée.');
     }
-    if (mutation.operation !== 'create') {
+    const isCatalogUpdate = mutation.operation === 'update'
+      && (mutation.entity === 'products' || mutation.entity === 'customers');
+    if (mutation.operation !== 'create' && !isCatalogUpdate) {
       throw new Error(
-        'Synchronisation bloquée : les modifications et suppressions nécessitent un contrôle de version.'
+        'Synchronisation bloquée : seules les créations et les modifications versionnées de produits/clients sont autorisées.'
       );
     }
 
@@ -107,13 +109,37 @@ export const createFirebaseSyncAdapter = (database: Firestore = db): SyncAdapter
 
     await runTransaction(database, async (transaction) => {
       const snapshot = await transaction.get(target);
-      if (snapshot.exists()) {
-        if (samePayload(snapshot.data(), payload)) return;
+      if (mutation.operation === 'create') {
+        if (snapshot.exists()) {
+          if (samePayload(snapshot.data(), payload)) return;
+          throw new Error(
+            `Conflit de création : le document ${mutation.documentId} existe déjà avec un contenu différent.`
+          );
+        }
+        transaction.set(target, payload);
+        return;
+      }
+
+      const expectedRevision = mutation.expectedRevision;
+      if (!Number.isInteger(expectedRevision) || (expectedRevision as number) < 0) {
+        throw new Error('Révision attendue absente ou invalide.');
+      }
+      if (!snapshot.exists()) {
+        throw new Error(`Conflit de modification : le document ${mutation.documentId} n’existe plus.`);
+      }
+      const current = snapshot.data();
+      const currentRevision = current.revision === undefined ? 0 : current.revision;
+      if (!Number.isInteger(currentRevision) || currentRevision < 0) {
+        throw new Error('Révision distante invalide : modification refusée.');
+      }
+      const nextPayload = { ...payload, revision: expectedRevision + 1 };
+      if (currentRevision === expectedRevision + 1 && samePayload(current, nextPayload)) return;
+      if (currentRevision !== expectedRevision) {
         throw new Error(
-          `Conflit de création : le document ${mutation.documentId} existe déjà avec un contenu différent.`
+          `Conflit de révision : ${mutation.documentId} est en version ${currentRevision}, version attendue ${expectedRevision}.`
         );
       }
-      transaction.set(target, payload);
+      transaction.set(target, nextPayload);
     });
   }
 });
