@@ -699,7 +699,7 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
   };
 
   const addCashier = async (cData: Omit<Cashier, 'id' | 'pinVerifier'> & { pin: string }): Promise<void> => {
-    if (!requireAdminAccess('staff:manage', 'la gestion du personnel')) return;
+    if (!requireAdminAccess('staff:manage', 'la gestion du personnel')) throw new Error('Accès administrateur requis pour gérer le personnel.');
     if (!securityReady) throw new Error('La sécurité locale est encore en cours de préparation.');
     if (!/^\d{4}$/.test(cData.pin)) {
       throw new Error('Le PIN caissier doit contenir exactement 4 chiffres.');
@@ -1295,7 +1295,7 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
   };
 
   const setAdminPin = async (pin: string): Promise<void> => {
-    if (!requireAdminAccess('security:manage', 'la modification du PIN administrateur')) return;
+    if (!requireAdminAccess('security:manage', 'la modification du PIN administrateur')) throw new Error('Accès administrateur requis pour modifier le PIN.');
     if (!/^\d{4}$/.test(pin)) {
       throw new Error('Le PIN administrateur doit contenir exactement 4 chiffres.');
     }
