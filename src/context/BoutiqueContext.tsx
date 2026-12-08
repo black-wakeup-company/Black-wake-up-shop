@@ -1260,6 +1260,9 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
 
   // Data Export & Import
   const getDatabaseSnapshotJSON = (): string => {
+    if (!securityReady) {
+      throw new Error('La préparation de la sécurité locale doit être terminée avant une sauvegarde.');
+    }
     const backupData = {
       version: '2.1',
       exportedAt: new Date().toISOString(),
@@ -1281,16 +1284,20 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
   };
 
   const exportDatabaseJSON = () => {
-    const jsonStr = getDatabaseSnapshotJSON();
-    const dataStr = 'data:text/json;charset=utf-8,' + encodeURIComponent(jsonStr);
-    const downloadAnchor = document.createElement('a');
-    downloadAnchor.setAttribute('href', dataStr);
-    downloadAnchor.setAttribute('download', `sauvegarde_boutique_${new Date().toISOString().slice(0, 10)}.json`);
-    document.body.appendChild(downloadAnchor);
-    downloadAnchor.click();
-    downloadAnchor.remove();
+    try {
+      const jsonStr = getDatabaseSnapshotJSON();
+      const dataStr = 'data:text/json;charset=utf-8,' + encodeURIComponent(jsonStr);
+      const downloadAnchor = document.createElement('a');
+      downloadAnchor.setAttribute('href', dataStr);
+      downloadAnchor.setAttribute('download', `sauvegarde_boutique_${new Date().toISOString().slice(0, 10)}.json`);
+      document.body.appendChild(downloadAnchor);
+      downloadAnchor.click();
+      downloadAnchor.remove();
 
-    showToast('Sauvegarde complète exportée en fichier JSON', 'success');
+      showToast('Sauvegarde complète exportée en fichier JSON', 'success');
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Sauvegarde impossible.', 'warning');
+    }
   };
 
   const importDatabaseJSON = async (jsonData: string): Promise<boolean> => {
