@@ -9,7 +9,7 @@ import { createSyncCoordinator } from '../services/syncCoordinator';
 import { createFirebaseSyncAdapter } from '../services/firebaseSyncAdapter';
 import { requestSyncNow, startSyncNetworkMonitor } from '../services/syncNetworkMonitor';
 import { syncOutbox } from '../services/syncOutbox';
-import { buildCatalogCreateMutation } from '../services/catalogSyncMutations';
+import { buildCatalogCreateMutation, buildCatalogUpdateMutation } from '../services/catalogSyncMutations';
 import { buildSaleSyncMutations } from '../services/saleSyncMutations';
 import { createAdminPinVerifier, verifyAdminPin } from '../utils/adminPinCrypto';
 import { migrateCashierPin, verifyCashierPin } from '../utils/cashierPin';
@@ -877,16 +877,32 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
 
   const updateProduct = (id: string, updatedFields: Partial<Product>) => {
     if (!requireAdminAccess('catalog:manage', 'la modification des articles')) return;
-    setProducts((prev) =>
-      prev.map((p) => (p.id === id ? { ...p, ...updatedFields } : p))
-    );
+    const current = products.find((product) => product.id === id);
+    if (!current) return;
+    const expectedRevision = current.revision ?? 0;
+    const updatedProduct: Product = {
+      ...current,
+      ...updatedFields,
+      id: current.id,
+      createdAt: current.createdAt,
+      revision: expectedRevision + 1
+    };
+    setProducts((prev) => prev.map((product) => product.id === id ? updatedProduct : product));
     setCart((prev) =>
       prev.map((item) =>
         item.product.id === id
-          ? { ...item, product: { ...item.product, ...updatedFields } }
+          ? { ...item, product: updatedProduct }
           : item
       )
     );
+    if (isTenant && storeId) {
+      void syncOutbox.enqueue(buildCatalogUpdateMutation(
+        storeId, 'products', updatedProduct, expectedRevision
+      )).then(() => requestSyncNow()).catch(() => showToast(
+        'Modification conservée localement ; synchronisation en attente de mise en file.',
+        'warning'
+      ));
+    }
     showToast('Fiche article mise à jour', 'info');
   };
 
@@ -1072,11 +1088,25 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
 
   const updateCustomer = (id: string, updatedFields: Partial<Customer>) => {
     if (!requireAdminAccess('customers:manage', 'la modification des fiches clients')) return;
-    setCustomers((prev) =>
-      prev.map((c) => (c.id === id ? { ...c, ...updatedFields } : c))
-    );
-    if (selectedCustomer?.id === id) {
-      setSelectedCustomer((prev) => (prev ? { ...prev, ...updatedFields } : null));
+    const current = customers.find((customer) => customer.id === id);
+    if (!current) return;
+    const expectedRevision = current.revision ?? 0;
+    const updatedCustomer: Customer = {
+      ...current,
+      ...updatedFields,
+      id: current.id,
+      createdAt: current.createdAt,
+      revision: expectedRevision + 1
+    };
+    setCustomers((prev) => prev.map((customer) => customer.id === id ? updatedCustomer : customer));
+    if (selectedCustomer?.id === id) setSelectedCustomer(updatedCustomer);
+    if (isTenant && storeId) {
+      void syncOutbox.enqueue(buildCatalogUpdateMutation(
+        storeId, 'customers', updatedCustomer, expectedRevision
+      )).then(() => requestSyncNow()).catch(() => showToast(
+        'Modification conservée localement ; synchronisation en attente de mise en file.',
+        'warning'
+      ));
     }
     showToast('Fiche client mise à jour', 'info');
   };
