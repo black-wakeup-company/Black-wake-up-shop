@@ -113,8 +113,8 @@ export const planPurchaseReceipt = (input: PurchaseReceiptPlanInput): PurchaseRe
   if (requestedIds.some(id => !orderItemIds.has(id))) {
     throw new Error('La réception contient un produit qui ne figure pas dans la commande.');
   }
-  if (receiptItems.length === 0 || totalFC <= 0) {
-    throw new Error('La réception doit contenir au moins une quantité positive et valorisable.');
+  if (receiptItems.length === 0) {
+    throw new Error('La réception doit contenir au moins une quantité positive.');
   }
 
   const updatedProducts = products.map(product => {
