@@ -581,6 +581,7 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
   useEffect(() => {
     if (isTenant) return;
     let cancelled = false;
+    setSaleRecoveryReady(false);
     const recoverLocalPurchaseReceipts = async () => {
       try {
         const records = await purchaseReceiptJournal.listPending('local-workspace');
@@ -608,6 +609,7 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
           setSupplierLedgerEntries(nextLedger);
           await purchaseReceiptJournal.complete('local-workspace', record.idempotencyKey);
         }
+        if (!cancelled) setSaleRecoveryReady(true);
       } catch (error) {
         console.error('Local purchase receipt recovery failed', error);
         showToast('Récupération d’une réception interrompue : vérifiez les données locales avant de continuer.', 'error');
