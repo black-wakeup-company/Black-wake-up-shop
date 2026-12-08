@@ -23,7 +23,8 @@
     "test:sale-sync": "node --import tsx --test tests/sale-sync-mutations.test.mjs",
     "test:enqueue-sale": "node --import tsx --test tests/enqueue-completed-sale.test.mjs",
     "test:sale-journal": "node --import tsx --test tests/sale-commit-journal.test.mjs",
-    "test:catalog-sync": "node --import tsx --test tests/catalog-sync-mutations.test.mjs"
+    "test:catalog-sync": "node --import tsx --test tests/catalog-sync-mutations.test.mjs",
+    "test:catalog-conflict-merge": "node --import tsx --test tests/catalog-conflict-merge.test.mjs"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
