@@ -1314,6 +1314,9 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
 
   // Data Export & Import
   const getDatabaseSnapshotJSON = (): string => {
+    if (!requireAdminAccess('data:backup', 'l’exportation des sauvegardes')) {
+      throw new Error('Un accès administrateur est nécessaire pour exporter une sauvegarde.');
+    }
     if (!securityReady) {
       throw new Error('La préparation de la sécurité locale doit être terminée avant une sauvegarde.');
     }
@@ -1356,6 +1359,7 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
 
   const importDatabaseJSON = async (jsonData: string): Promise<boolean> => {
     try {
+      if (!requireAdminAccess('data:restore', 'la restauration des données')) return false;
       if (!securityReady) {
         throw new Error('La préparation de sécurité locale n’est pas terminée.');
       }
