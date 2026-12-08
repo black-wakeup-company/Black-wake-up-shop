@@ -50,6 +50,9 @@ jobs:
       - name: Atomic sale recovery journal tests
         run: npm run test:sale-journal
 
+      - name: Catalog sync mutation tests
+        run: npm run test:catalog-sync
+
       - name: Sync network monitor tests
         run: npm run test:sync-monitor
 
