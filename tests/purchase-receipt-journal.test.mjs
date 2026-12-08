@@ -28,7 +28,7 @@ test('persists and replays an identical purchase receipt recovery record idempot
 test('rejects reuse of an idempotency key for a different receipt intent', async () => {
   await purchaseReceiptJournal.commit(record());
   await assert.rejects(
-    purchaseReceiptJournal.commit(record({ receipt: { id: 'other', idempotencyKey: 'purchase-receipt:po-1:receipt-1' } })),
+    purchaseReceiptJournal.commit(record({ receipt: { id: 'receipt-1', idempotencyKey: 'purchase-receipt:po-1:receipt-1', notes: 'different intent' } })),
     /réception différente/
   );
   assert.equal((await purchaseReceiptJournal.listPending('store-1')).length, 1);
@@ -43,7 +43,7 @@ test('keeps recovery records isolated by store and only completes the matching s
 });
 
 test('rejects incomplete or inconsistent recovery snapshots', async () => {
-  await assert.rejects(purchaseReceiptJournal.commit(record({ products: [] })), /instantané des produits absent/);
+  await assert.rejects(purchaseReceiptJournal.commit(record({ products: [] })), /Instantané des produits absent/);
   await assert.rejects(purchaseReceiptJournal.commit(record({
     ledgerEntry: { id: 'ledger-1', sourceId: 'other-receipt' }
   })), /incohérente/);
