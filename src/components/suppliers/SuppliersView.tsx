@@ -96,10 +96,10 @@ export const SuppliersView: React.FC = () => {
     setPaymentReference('');
     setPaymentNotes('');
   };
-  const submitSupplierPayment = (event: React.FormEvent) => {
+  const submitSupplierPayment = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!paymentSupplierId) return;
-    const payment = recordSupplierPayment({
+    const payment = await recordSupplierPayment({
       supplierId: paymentSupplierId,
       amount: Number(paymentAmount),
       currency: paymentCurrency,
@@ -117,9 +117,9 @@ export const SuppliersView: React.FC = () => {
   const refundOrders = refundSupplier ? purchaseOrders.filter(order => order.supplierId === refundSupplier.id) : [];
   const outstandingForRefund = (orderId: string) => Math.max(0, supplierLedgerEntries.filter(entry => entry.supplierId === refundSupplierId && entry.purchaseOrderId === orderId).reduce((sum, entry) => sum + entry.balanceDeltaFC, 0));
   const openRefundForm = (supplierId: string) => { setRefundSupplierId(supplierId); setRefundAmount(''); setRefundCurrency('FC'); setRefundMethod('especes'); setRefundAllocations({}); setRefundReference(''); setRefundReason('Retour de marchandises'); setRefundNotes(''); };
-  const submitSupplierRefund = (event: React.FormEvent) => {
+  const submitSupplierRefund = async (event: React.FormEvent) => {
     event.preventDefault(); if (!refundSupplierId) return;
-    const refund = recordSupplierRefund({ supplierId: refundSupplierId, amount: Number(refundAmount), currency: refundCurrency, paymentMethod: refundMethod, allocations: Object.entries(refundAllocations).filter(([, value]) => Number(value) > 0).map(([purchaseOrderId, value]) => ({ purchaseOrderId, amount: Number(value) })), reference: refundReference, reason: refundReason, notes: refundNotes });
+    const refund = await recordSupplierRefund({ supplierId: refundSupplierId, amount: Number(refundAmount), currency: refundCurrency, paymentMethod: refundMethod, allocations: Object.entries(refundAllocations).filter(([, value]) => Number(value) > 0).map(([purchaseOrderId, value]) => ({ purchaseOrderId, amount: Number(value) })), reference: refundReference, reason: refundReason, notes: refundNotes });
     if (refund) setRefundSupplierId(null);
   };
   const openOrderForm = () => {
