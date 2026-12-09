@@ -60,7 +60,8 @@ const permissions: Record<SyncEntity, Record<SyncOperation, SyncRole[]>> = {
   stockMovements: { create: ['owner', 'manager', 'cashier'], update: [], delete: [] },
   settings: { create: ['owner'], update: ['owner'], delete: [] },
   supplierFinancialOperations: { create: ['owner', 'manager'], update: [], delete: [] },
-  purchaseOrderOperations: { create: ['owner', 'manager'], update: [], delete: [] }
+  purchaseOrderOperations: { create: ['owner', 'manager'], update: [], delete: [] },
+  purchaseReceiptOperations: { create: ['owner', 'manager'], update: [], delete: [] }
 };
 
 const validateActor = (actor: SyncActor, expectedStoreId: string): void => {
@@ -82,7 +83,7 @@ const validatePermission = (mutation: PendingSyncMutation, actor: SyncActor): vo
   if (mutation.entity === 'settings' && mutation.documentId !== 'main') {
     throw new Error('Les paramètres doivent cibler le document principal.');
   }
-  if ((mutation.entity === 'stockMovements' || mutation.entity === 'purchaseOrderOperations' || mutation.entity === 'supplierFinancialOperations') && mutation.operation !== 'create') {
+  if ((mutation.entity === 'stockMovements' || mutation.entity === 'purchaseOrderOperations' || mutation.entity === 'purchaseReceiptOperations' || mutation.entity === 'supplierFinancialOperations') && mutation.operation !== 'create') {
     throw new Error('Les mouvements de stock sont des événements non modifiables.');
   }
 };
