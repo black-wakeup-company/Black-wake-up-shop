@@ -551,15 +551,16 @@ test('Firebase adapter version-controls customer updates for an authorized cashi
   const db = dbFor(cashierUid);
   const adapter = createFirebaseSyncAdapter(db);
   const target = doc(db, 'stores', storeId, 'customers', 'versioned-customer');
-  await setDoc(target, validCustomer('versioned-customer'));
+  const before = validCustomer('versioned-customer');
+  await setDoc(target, before);
   await assertSucceeds(adapter.apply({
     id: 'job-customer-update', storeId, entity: 'customers', operation: 'update',
     documentId: 'versioned-customer', expectedRevision: 0,
-    payload: validCustomer('versioned-customer', { name: 'Client après' }),
+    payload: { ...before, name: 'Client après' },
     createdAt: new Date().toISOString(), attempts: 0
   }, { uid: cashierUid, emailVerified: true, storeId, role: 'cashier', active: true }));
   assert.deepEqual((await getDoc(target)).data(), {
-    ...validCustomer('versioned-customer', { name: 'Client après' }), revision: 1
+    ...before, name: 'Client après', revision: 1
   });
 });
 
