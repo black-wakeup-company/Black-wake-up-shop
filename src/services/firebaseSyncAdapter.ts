@@ -60,7 +60,7 @@ const validatePayload = (
     const transaction = payload.transaction as Record<string, unknown>;
     const expectedActorField = payload.operation === 'payment' ? transaction.createdBy : transaction.receivedBy;
     if (transaction.id !== mutation.documentId || transaction.supplierId !== payload.supplierId
-      || expectedActorField !== actor.uid) {
+      || typeof expectedActorField !== 'string' || !expectedActorField.trim()) {
       throw new Error('Identité de la transaction fournisseur incohérente.');
     }
     const seen = new Set<string>();
@@ -71,7 +71,8 @@ const validatePayload = (
       const entry = rawEntry as Record<string, unknown>;
       if (typeof entry.id !== 'string' || !entry.id.trim() || entry.id.includes('/')
         || seen.has(entry.id) || entry.supplierId !== payload.supplierId
-        || entry.sourceId !== mutation.documentId || entry.createdBy !== actor.uid
+        || entry.sourceId !== mutation.documentId
+        || typeof entry.createdBy !== 'string' || !entry.createdBy.trim()
         || !Number.isFinite(entry.balanceDeltaFC) || !Number.isFinite(entry.amountFC)
         || !Number.isFinite(Date.parse(String(entry.date)))) {
         throw new Error('Écriture comptable fournisseur incohérente.');
