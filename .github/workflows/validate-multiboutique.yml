@@ -65,6 +65,9 @@ jobs:
       - name: Supplier financial recovery journal tests
         run: npm run test:supplier-financial-journal
 
+      - name: Supplier financial sync mutation tests
+        run: npm run test:supplier-financial-sync
+
       - name: Purchase receipt planner tests
         run: npm run test:purchase-receipt
 
