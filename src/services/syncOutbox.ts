@@ -136,7 +136,7 @@ const validateMutation = (mutation: PendingSyncMutation): void => {
   if (mutation.entity === 'saleOperations'
     && (!mutation.payload || mutation.payload.id !== mutation.documentId
       || !mutation.payload.sale || !Array.isArray(mutation.payload.stockMovements)
-      || mutation.payload.sale.syncId !== mutation.documentId
+      || (mutation.payload.sale as Record<string, unknown>).syncId !== mutation.documentId
       || mutation.payload.createdBy === undefined)) {
     throw new Error('Opération de vente invalide dans la file de synchronisation.');
   }
@@ -254,7 +254,7 @@ const persistSaleCommit = async (
     if (ids.has(item.id)) throw new Error('Clé d’idempotence dupliquée dans le lot.');
     ids.add(item.id);
   }
-  if (!mutations.some(item => item.entity === 'sales' && item.documentId === record.syncId)) {
+  if (!mutations.some(item => (item.entity === 'sales' || item.entity === 'saleOperations') && item.documentId === record.syncId)) {
     throw new Error('Le lot ne contient pas la vente du journal.');
   }
 
