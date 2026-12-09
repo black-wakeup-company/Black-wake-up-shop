@@ -16,6 +16,7 @@ import { planPurchaseOrder, PurchaseOrderLineInput } from '../services/purchaseO
 import { planSupplierPayment } from '../services/supplierPaymentPlanner';
 import { planSupplierRefund } from '../services/supplierRefundPlanner';
 import { buildCatalogCreateMutation, buildCatalogUpdateMutation } from '../services/catalogSyncMutations';
+import { buildSupplierFinancialSyncMutation } from '../services/supplierFinancialSyncMutation';
 import { buildSaleSyncMutations } from '../services/saleSyncMutations';
 import { createAdminPinVerifier, verifyAdminPin } from '../utils/adminPinCrypto';
 import { migrateCashierPin, verifyCashierPin } from '../utils/cashierPin';
@@ -599,6 +600,16 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
           setSupplierPayments(nextPayments);
           setSupplierRefunds(nextRefunds);
           setSupplierLedgerEntries(nextLedger);
+          await syncOutbox.enqueue(buildSupplierFinancialSyncMutation({
+            storeId,
+            actorUid: record.operation === 'payment'
+              ? (record.transaction as unknown as SupplierPayment).createdBy
+              : (record.transaction as unknown as SupplierRefund).receivedBy,
+            operation: record.operation,
+            transaction: record.transaction as unknown as SupplierPayment | SupplierRefund,
+            ledgerEntries: record.ledgerEntries as unknown as SupplierLedgerEntry[]
+          }));
+          requestSyncNow();
           await supplierFinancialJournal.complete(storeId, record.idempotencyKey);
         }
         if (!cancelled) setSaleRecoveryReady(true);
@@ -1268,6 +1279,13 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
       localStorage.setItem(storageKey('SUPPLIER_LEDGER'), JSON.stringify(nextLedger));
       setSupplierPayments(nextPayments);
       setSupplierLedgerEntries(nextLedger);
+      if (isTenant && storeId) {
+        await syncOutbox.enqueue(buildSupplierFinancialSyncMutation({
+          storeId, actorUid: activeCashier.id, operation: 'payment',
+          transaction: plan.payment, ledgerEntries: plan.ledgerEntries
+        }));
+        requestSyncNow();
+      }
       try { await supplierFinancialJournal.complete(journalStoreId, plan.payment.id); }
       catch (journalError) {
         console.warn('Supplier payment recovery record will be cleared on next startup.', journalError);
@@ -1278,7 +1296,7 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
         showToast(`Avance non affectée : ${formatMoneyFC(plan.unallocatedCreditFC)}.`, 'info');
       }
       if (isTenant) {
-        showToast('Paiement conservé sur cet appareil. La synchronisation cloud des règlements fournisseurs reste à développer.', 'warning');
+        showToast('Paiement mis en file pour synchronisation sécurisée avec la boutique.', 'warning');
       }
       return plan.payment;
     } catch (error) {
@@ -1352,6 +1370,13 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
       localStorage.setItem(storageKey('SUPPLIER_LEDGER'), JSON.stringify(nextLedger));
       setSupplierRefunds(nextRefunds);
       setSupplierLedgerEntries(nextLedger);
+      if (isTenant && storeId) {
+        await syncOutbox.enqueue(buildSupplierFinancialSyncMutation({
+          storeId, actorUid: activeCashier.id, operation: 'refund',
+          transaction: plan.refund, ledgerEntries: plan.ledgerEntries
+        }));
+        requestSyncNow();
+      }
       try { await supplierFinancialJournal.complete(journalStoreId, plan.refund.id); }
       catch (journalError) {
         console.warn('Supplier refund recovery record will be cleared on next startup.', journalError);
@@ -1359,7 +1384,7 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
       }
       showToast(`Remboursement fournisseur enregistré : ${formatMoneyFC(plan.amountFC)}.`, 'success');
       if (isTenant) {
-        showToast('Remboursement conservé sur cet appareil. La synchronisation cloud des opérations fournisseurs reste à développer.', 'warning');
+        showToast('Remboursement mis en file pour synchronisation sécurisée avec la boutique.', 'warning');
       }
       return plan.refund;
     } catch (error) {
