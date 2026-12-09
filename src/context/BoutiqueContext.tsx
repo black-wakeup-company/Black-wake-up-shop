@@ -18,6 +18,8 @@ import { planSupplierRefund } from '../services/supplierRefundPlanner';
 import { buildCatalogCreateMutation, buildCatalogUpdateMutation } from '../services/catalogSyncMutations';
 import { buildSupplierFinancialSyncMutation } from '../services/supplierFinancialSyncMutation';
 import { mergeSupplierFinancialOperations } from '../services/supplierFinancialHydration';
+import { buildPurchaseOrderSyncMutation } from '../services/purchaseOrderSyncMutation';
+import { mergePurchaseOrderOperations } from '../services/purchaseOrderHydration';
 import { storeDataService } from '../services/storeDataService';
 import { buildSaleSyncMutations } from '../services/saleSyncMutations';
 import { createAdminPinVerifier, verifyAdminPin } from '../utils/adminPinCrypto';
@@ -688,6 +690,45 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
     };
   }, [isTenant, storeId, saleRecoveryReady]);
 
+
+  // Hydrate immutable cloud order snapshots without replacing local receipt progress.
+  useEffect(() => {
+    if (!isTenant || !storeId || !saleRecoveryReady) return;
+    let cancelled = false;
+    let inFlight = false;
+    const hydratePurchaseOrders = async () => {
+      if (inFlight || cancelled) return;
+      const user = auth.currentUser;
+      if (!user || !user.emailVerified) return;
+      inFlight = true;
+      try {
+        const database = getFirestore(auth.app);
+        const memberSnapshot = await getDoc(doc(database, 'stores', storeId, 'members', user.uid));
+        if (!memberSnapshot.exists()) return;
+        const member = memberSnapshot.data();
+        if (member.active !== true || !['owner', 'manager'].includes(String(member.role))) return;
+        const remote = await storeDataService.listPurchaseOrderOperations(storeId, user);
+        if (cancelled || auth.currentUser?.uid !== user.uid) return;
+        const local = JSON.parse(localStorage.getItem(storageKey('PURCHASE_ORDERS')) || '[]') as PurchaseOrder[];
+        const merged = mergePurchaseOrderOperations(local, remote);
+        if (cancelled || auth.currentUser?.uid !== user.uid) return;
+        localStorage.setItem(storageKey('PURCHASE_ORDERS'), JSON.stringify(merged));
+        setPurchaseOrders(merged);
+      } catch (error) {
+        console.warn('Purchase order cloud hydration deferred; local data preserved.', error);
+        if (!cancelled) showToast('Commandes fournisseurs distantes indisponibles ou incohérentes : les données locales sont conservées.', 'warning');
+      } finally {
+        inFlight = false;
+      }
+    };
+    void hydratePurchaseOrders();
+    window.addEventListener('online', hydratePurchaseOrders);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('online', hydratePurchaseOrders);
+    };
+  }, [isTenant, storeId, saleRecoveryReady]);
+
   // Local (single-workspace) purchase recovery is independent from tenant sale recovery.
   useEffect(() => {
     if (isTenant) return;
@@ -1274,8 +1315,15 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
       localStorage.setItem(storageKey('PURCHASE_ORDERS'), JSON.stringify(nextOrders));
       setPurchaseOrders(nextOrders);
       showToast(`Commande ${order.id} créée : ${order.total.toLocaleString('fr-FR')} ${order.currency}.`, 'success');
-      if (isTenant) {
-        showToast('Commande conservée sur cet appareil. Sa synchronisation cloud n’est pas encore activée.', 'warning');
+      if (isTenant && storeId) {
+        const actorUid = auth.currentUser?.uid;
+        if (!actorUid) showToast('Commande conservée localement ; connexion cloud absente.', 'warning');
+        else void syncOutbox.enqueue(buildPurchaseOrderSyncMutation({ storeId, actorUid, order }))
+          .then(() => requestSyncNow())
+          .catch((error) => {
+            console.warn('Purchase order sync enqueue deferred.', error);
+            showToast('Commande conservée localement ; synchronisation distante en attente.', 'warning');
+          });
       }
       return order;
     } catch (error) {
