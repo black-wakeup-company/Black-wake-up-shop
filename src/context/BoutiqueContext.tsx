@@ -1240,6 +1240,7 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
     const randomId = () => typeof crypto !== 'undefined' && 'randomUUID' in crypto
       ? crypto.randomUUID()
       : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    let journalCommitted = false;
     try {
       const paymentId = `SP-${randomId()}`;
       const plan = planSupplierPayment({
@@ -1262,11 +1263,16 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
         transaction: plan.payment as unknown as Record<string, unknown>,
         ledgerEntries: plan.ledgerEntries as unknown as Record<string, unknown>[]
       });
+      journalCommitted = true;
       localStorage.setItem(storageKey('SUPPLIER_PAYMENTS'), JSON.stringify(nextPayments));
       localStorage.setItem(storageKey('SUPPLIER_LEDGER'), JSON.stringify(nextLedger));
       setSupplierPayments(nextPayments);
       setSupplierLedgerEntries(nextLedger);
-      await supplierFinancialJournal.complete(journalStoreId, plan.payment.id);
+      try { await supplierFinancialJournal.complete(journalStoreId, plan.payment.id); }
+      catch (journalError) {
+        console.warn('Supplier payment recovery record will be cleared on next startup.', journalError);
+        showToast('Paiement enregistré. Le nettoyage du journal sera repris au prochain démarrage.', 'warning');
+      }
       showToast(`Paiement fournisseur enregistré : ${formatMoneyFC(plan.amountFC)}.`, 'success');
       if (plan.unallocatedCreditFC > 0) {
         showToast(`Avance non affectée : ${formatMoneyFC(plan.unallocatedCreditFC)}.`, 'info');
@@ -1276,7 +1282,12 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
       }
       return plan.payment;
     } catch (error) {
-      showToast(error instanceof Error ? error.message : 'Impossible d’enregistrer le paiement fournisseur.', 'error');
+      if (journalCommitted) {
+        setSaleRecoveryReady(false);
+        showToast('Écriture fournisseur interrompue après journalisation. Rechargez l’application pour restaurer les données avant toute nouvelle opération.', 'error');
+      } else {
+        showToast(error instanceof Error ? error.message : 'Impossible d’enregistrer le paiement fournisseur.', 'error');
+      }
       return null;
     }
   };
@@ -1313,6 +1324,7 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
     const randomId = () => typeof crypto !== 'undefined' && 'randomUUID' in crypto
       ? crypto.randomUUID()
       : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    let journalCommitted = false;
     try {
       const refundId = `SR-${randomId()}`;
       const plan = planSupplierRefund({
@@ -1335,18 +1347,28 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
         transaction: plan.refund as unknown as Record<string, unknown>,
         ledgerEntries: plan.ledgerEntries as unknown as Record<string, unknown>[]
       });
+      journalCommitted = true;
       localStorage.setItem(storageKey('SUPPLIER_REFUNDS'), JSON.stringify(nextRefunds));
       localStorage.setItem(storageKey('SUPPLIER_LEDGER'), JSON.stringify(nextLedger));
       setSupplierRefunds(nextRefunds);
       setSupplierLedgerEntries(nextLedger);
-      await supplierFinancialJournal.complete(journalStoreId, plan.refund.id);
+      try { await supplierFinancialJournal.complete(journalStoreId, plan.refund.id); }
+      catch (journalError) {
+        console.warn('Supplier refund recovery record will be cleared on next startup.', journalError);
+        showToast('Remboursement enregistré. Le nettoyage du journal sera repris au prochain démarrage.', 'warning');
+      }
       showToast(`Remboursement fournisseur enregistré : ${formatMoneyFC(plan.amountFC)}.`, 'success');
       if (isTenant) {
         showToast('Remboursement conservé sur cet appareil. La synchronisation cloud des opérations fournisseurs reste à développer.', 'warning');
       }
       return plan.refund;
     } catch (error) {
-      showToast(error instanceof Error ? error.message : 'Impossible d’enregistrer le remboursement fournisseur.', 'error');
+      if (journalCommitted) {
+        setSaleRecoveryReady(false);
+        showToast('Écriture fournisseur interrompue après journalisation. Rechargez l’application pour restaurer les données avant toute nouvelle opération.', 'error');
+      } else {
+        showToast(error instanceof Error ? error.message : 'Impossible d’enregistrer le remboursement fournisseur.', 'error');
+      }
       return null;
     }
   };
