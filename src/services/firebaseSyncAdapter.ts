@@ -69,7 +69,7 @@ const validatePayload = (
         || seenMovements.has(movement.id) || movement.createdBy !== actor.uid
         || movement.reason !== 'sale' || movement.referenceId !== mutation.documentId
         || typeof movement.productId !== 'string' || !movement.productId.trim()
-        || !Number.isFinite(movement.quantityDelta) || movement.quantityDelta >= 0
+        || typeof movement.quantityDelta !== 'number' || !Number.isFinite(movement.quantityDelta) || movement.quantityDelta >= 0
         || movement.createdAt !== mutation.createdAt) {
         throw new Error('Mouvement de stock invalide dans l’agrégat de vente.');
       }
