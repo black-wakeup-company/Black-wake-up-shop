@@ -46,6 +46,20 @@ const validatePayload = (
     return payload;
   }
 
+  if (mutation.entity === 'purchaseOrderOperations') {
+    const order = payload.order as Record<string, unknown> | undefined;
+    if (mutation.operation !== 'create' || payload.id !== mutation.documentId
+      || payload.createdBy !== actor.uid || typeof payload.createdAt !== 'string'
+      || !Number.isFinite(Date.parse(payload.createdAt)) || !order || typeof order !== 'object'
+      || Array.isArray(order) || order.id !== mutation.documentId
+      || typeof order.supplierId !== 'string' || !order.supplierId.trim()
+      || !['FC', 'USD'].includes(String(order.currency)) || order.status !== 'ordered'
+      || !Array.isArray(order.items) || order.items.length === 0) {
+      throw new Error('Contenu de synchronisation de commande fournisseur invalide.');
+    }
+    return payload;
+  }
+
   if (mutation.entity === 'supplierFinancialOperations') {
     if (mutation.operation !== 'create' || payload.id !== mutation.documentId
       || !['payment', 'refund'].includes(String(payload.operation))
