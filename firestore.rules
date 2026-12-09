@@ -305,6 +305,45 @@ service cloud.firestore {
       }
 
 
+      match /saleOperations/{operationId} {
+        allow read: if isActiveMember(storeId);
+        allow create: if hasRole(storeId, ['owner', 'manager', 'cashier'])
+          && request.resource.data.keys().hasOnly([
+            'id', 'sale', 'customerBefore', 'customerAfter', 'stockMovements', 'createdAt', 'createdBy'
+          ])
+          && request.resource.data.keys().hasAll([
+            'id', 'sale', 'stockMovements', 'createdAt', 'createdBy'
+          ])
+          && request.resource.data.id == operationId
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.createdAt is string
+          && request.resource.data.sale is map
+          && request.resource.data.sale.syncId == operationId
+          && request.resource.data.sale.status == 'complete'
+          && request.resource.data.stockMovements is list
+          && request.resource.data.stockMovements.size() > 0
+          && request.resource.data.stockMovements.size() <= 100
+          && getAfter(/databases/$(database)/documents/stores/$(storeId)/sales/$(operationId)).data.syncId == operationId
+          && (
+            (!request.resource.data.keys().hasAny(['customerBefore'])
+              && !request.resource.data.keys().hasAny(['customerAfter'])
+              && !request.resource.data.sale.keys().hasAny(['customerId'])
+              && request.resource.data.sale.paymentMethod != 'credit')
+            || (
+              request.resource.data.keys().hasAll(['customerBefore', 'customerAfter'])
+              && request.resource.data.customerBefore is map
+              && request.resource.data.customerAfter is map
+              && request.resource.data.customerBefore.id == request.resource.data.sale.customerId
+              && request.resource.data.customerAfter.id == request.resource.data.sale.customerId
+              && request.resource.data.customerAfter.createdAt == request.resource.data.customerBefore.createdAt
+              && request.resource.data.customerAfter.revision == request.resource.data.customerBefore.get('revision', 0) + 1
+              && getAfter(/databases/$(database)/documents/stores/$(storeId)/customers/$(request.resource.data.sale.customerId)).data.revision
+                == request.resource.data.customerAfter.revision
+            )
+          );
+        allow update, delete: if false;
+      }
+
       match /purchaseReceiptOperations/{operationId} {
         allow read: if hasRole(storeId, ['owner', 'manager']);
         allow create: if hasRole(storeId, ['owner', 'manager'])
