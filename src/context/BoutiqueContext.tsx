@@ -1218,7 +1218,7 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
     allocations: SupplierTransactionAllocation[];
     reference?: string;
     notes?: string;
-  }): SupplierPayment | null => {
+  }): Promise<SupplierPayment | null> => {
     if (!requireAdminAccess('suppliers:manage', 'l’enregistrement d’un paiement fournisseur')) return null;
     if (!saleRecoveryReady) {
       showToast('Récupération des données en cours. Réessayez dans un instant.', 'warning');
@@ -1302,7 +1302,7 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
     reference?: string;
     reason?: string;
     notes?: string;
-  }): SupplierRefund | null => {
+  }): Promise<SupplierRefund | null> => {
     if (!requireAdminAccess('suppliers:manage', 'l’enregistrement d’un remboursement fournisseur')) return null;
     if (!saleRecoveryReady) {
       showToast('Récupération des données en cours. Réessayez dans un instant.', 'warning');
