@@ -346,7 +346,7 @@ service cloud.firestore {
       }
 
       match /customerDebtOperations/{operationId} {
-        allow read: if hasRole(storeId, ['owner', 'manager']);
+        allow read: if isActiveMember(storeId);
         allow create: if hasRole(storeId, ['owner', 'manager'])
           && request.resource.data.keys().hasOnly([
             'id', 'customerId', 'amount', 'transaction', 'customerBefore',
