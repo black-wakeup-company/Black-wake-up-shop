@@ -1,6 +1,6 @@
 import type { StoreCollection } from './storeDataService';
 
-export type SyncEntity = StoreCollection | 'stockMovements' | 'settings' | 'supplierFinancialOperations' | 'purchaseOrderOperations' | 'purchaseReceiptOperations' | 'saleOperations';
+export type SyncEntity = StoreCollection | 'stockMovements' | 'settings' | 'supplierFinancialOperations' | 'purchaseOrderOperations' | 'purchaseReceiptOperations' | 'saleOperations' | 'customerDebtOperations';
 export type SyncOperation = 'create' | 'update' | 'delete';
 
 export interface PendingSyncMutation {
@@ -84,13 +84,14 @@ const validateMutation = (mutation: PendingSyncMutation): void => {
   if (!['create', 'update', 'delete'].includes(mutation.operation)) {
     throw new Error('Opération de synchronisation invalide.');
   }
-  if (!['products', 'customers', 'suppliers', 'sales', 'expenses', 'cashSessions', 'stockMovements', 'settings', 'supplierFinancialOperations', 'purchaseOrderOperations', 'purchaseReceiptOperations', 'saleOperations'].includes(mutation.entity)) {
+  if (!['products', 'customers', 'suppliers', 'sales', 'expenses', 'cashSessions', 'stockMovements', 'settings', 'supplierFinancialOperations', 'purchaseOrderOperations', 'purchaseReceiptOperations', 'saleOperations', 'customerDebtOperations'].includes(mutation.entity)) {
     throw new Error('Type de donnée à synchroniser invalide.');
   }
   if ((mutation.entity === 'stockMovements' && mutation.operation !== 'create')
     || (mutation.entity === 'supplierFinancialOperations' && mutation.operation !== 'create')
     || (mutation.entity === 'purchaseOrderOperations' && mutation.operation !== 'create')
     || (mutation.entity === 'saleOperations' && mutation.operation !== 'create')
+    || (mutation.entity === 'customerDebtOperations' && mutation.operation !== 'create')
     || (mutation.entity === 'settings' && mutation.operation === 'delete')) {
     throw new Error('Cette opération est interdite pour ce type de donnée.');
   }
@@ -132,6 +133,13 @@ const validateMutation = (mutation: PendingSyncMutation): void => {
     if (payloadDocumentId !== mutation.documentId) {
       throw new Error('Le document ciblé ne correspond pas à son identifiant dans le contenu.');
     }
+  }
+  if (mutation.entity === 'customerDebtOperations'
+    && (!mutation.payload || mutation.payload.id !== mutation.documentId
+      || mutation.payload.customerId === undefined || !mutation.payload.customerBefore
+      || !mutation.payload.customerAfter || !mutation.payload.transaction
+      || mutation.payload.createdBy === undefined)) {
+    throw new Error('Opération de règlement client invalide dans la file de synchronisation.');
   }
   if (mutation.entity === 'saleOperations'
     && (!mutation.payload || mutation.payload.id !== mutation.documentId
