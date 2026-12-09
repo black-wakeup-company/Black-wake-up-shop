@@ -62,6 +62,9 @@ jobs:
       - name: Supplier refund planner tests
         run: npm run test:supplier-refund
 
+      - name: Supplier financial recovery journal tests
+        run: npm run test:supplier-financial-journal
+
       - name: Purchase receipt planner tests
         run: npm run test:purchase-receipt
 
