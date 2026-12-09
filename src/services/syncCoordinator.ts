@@ -58,7 +58,8 @@ const permissions: Record<SyncEntity, Record<SyncOperation, SyncRole[]>> = {
   expenses: { create: ['owner', 'manager'], update: ['owner', 'manager'], delete: ['owner'] },
   cashSessions: { create: ['owner', 'manager', 'cashier'], update: ['owner', 'manager', 'cashier'], delete: ['owner'] },
   stockMovements: { create: ['owner', 'manager', 'cashier'], update: [], delete: [] },
-  settings: { create: ['owner'], update: ['owner'], delete: [] }
+  settings: { create: ['owner'], update: ['owner'], delete: [] },
+  supplierFinancialOperations: { create: ['owner', 'manager'], update: [], delete: [] }
 };
 
 const validateActor = (actor: SyncActor, expectedStoreId: string): void => {
