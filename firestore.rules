@@ -39,6 +39,65 @@ service cloud.firestore {
         : data.id == documentId;
     }
 
+    function validCustomer(data, documentId) {
+      return data.keys().hasOnly([
+          'id', 'revision', 'name', 'phone', 'email', 'address',
+          'totalSpent', 'ordersCount', 'loyaltyPoints', 'debtBalance', 'notes', 'createdAt'
+        ])
+        && data.keys().hasAll([
+          'id', 'name', 'phone', 'totalSpent', 'ordersCount',
+          'loyaltyPoints', 'debtBalance', 'createdAt'
+        ])
+        && data.id == documentId
+        && data.name is string && data.name.size() > 0 && data.name.size() <= 160
+        && data.phone is string && data.phone.size() <= 40
+        && data.totalSpent is number && data.totalSpent >= 0
+        && data.ordersCount is int && data.ordersCount >= 0
+        && data.loyaltyPoints is int && data.loyaltyPoints >= 0
+        && data.debtBalance is number && data.debtBalance >= 0
+        && data.createdAt is string && data.createdAt.size() > 0
+        && (!data.keys().hasAny(['revision']) || (data.revision is int && data.revision >= 0))
+        && (!data.keys().hasAny(['email']) || (data.email is string && data.email.size() <= 254))
+        && (!data.keys().hasAny(['address']) || (data.address is string && data.address.size() <= 500))
+        && (!data.keys().hasAny(['notes']) || (data.notes is string && data.notes.size() <= 2000));
+    }
+
+    function validSale(storeId, data, documentId) {
+      return data.keys().hasOnly([
+          'id', 'syncId', 'date', 'cashierName', 'customerId', 'customerName',
+          'items', 'subtotal', 'discountTotal', 'taxTotal', 'total',
+          'paymentMethod', 'paidInCurrency', 'exchangeRateUsed', 'amountReceived',
+          'changeGiven', 'changeCurrency', 'status', 'notes'
+        ])
+        && data.keys().hasAll([
+          'id', 'date', 'cashierName', 'customerName', 'items', 'subtotal',
+          'discountTotal', 'taxTotal', 'total', 'paymentMethod', 'paidInCurrency',
+          'exchangeRateUsed', 'amountReceived', 'changeGiven', 'changeCurrency', 'status'
+        ])
+        && hasMatchingDocumentId(data, documentId, 'sales')
+        && data.date is string && data.date.size() > 0
+        && data.cashierName is string && data.cashierName.size() > 0
+        && data.customerName is string && data.customerName.size() > 0
+        && data.items is list && data.items.size() > 0 && data.items.size() <= 100
+        && data.subtotal is number && data.subtotal >= 0
+        && data.discountTotal is number && data.discountTotal >= 0
+        && data.taxTotal is number && data.taxTotal >= 0
+        && data.total is number && data.total >= 0
+        && data.paymentMethod in ['especes', 'carte', 'mobile_money', 'virement', 'credit']
+        && data.paidInCurrency in ['FC', 'USD']
+        && data.exchangeRateUsed is number && data.exchangeRateUsed > 0
+        && data.amountReceived is number && data.amountReceived >= 0
+        && data.changeGiven is number && data.changeGiven >= 0
+        && data.changeCurrency in ['FC', 'USD']
+        && data.status in ['complete', 'refunded']
+        && (!data.keys().hasAny(['syncId']) || (data.syncId is string && data.syncId.size() > 0 && data.syncId == documentId))
+        && (!data.keys().hasAny(['notes']) || (data.notes is string && data.notes.size() <= 2000))
+        && (data.paymentMethod != 'credit' || data.keys().hasAny(['customerId']))
+        && (!data.keys().hasAny(['customerId'])
+          || (data.customerId is string && data.customerId.size() > 0
+            && exists(/databases/$(database)/documents/stores/$(storeId)/customers/$(data.customerId))));
+    }
+
     function validEmployeeMember(memberUid) {
       return request.resource.data.keys().hasOnly([
           'uid', 'role', 'displayName', 'email', 'active', 'status', 'createdAt', 'invitationId'
@@ -395,19 +454,22 @@ service cloud.firestore {
       match /customers/{documentId} {
         allow read: if isActiveMember(storeId);
         allow create: if hasRole(storeId, ['owner', 'manager', 'cashier'])
-          && hasMatchingDocumentId(request.resource.data, documentId, 'customers');
+          && validCustomer(request.resource.data, documentId);
         allow update: if hasRole(storeId, ['owner', 'manager', 'cashier'])
-          && hasMatchingDocumentId(request.resource.data, documentId, 'customers')
-          && request.resource.data.get('revision', 0) == resource.data.get('revision', 0) + 1;
+          && validCustomer(request.resource.data, documentId)
+          && request.resource.data.get('revision', 0) == resource.data.get('revision', 0) + 1
+          && request.resource.data.createdAt == resource.data.createdAt;
         allow delete: if hasRole(storeId, ['owner', 'manager']);
       }
 
       match /sales/{documentId} {
         allow read: if isActiveMember(storeId);
         allow create: if hasRole(storeId, ['owner', 'manager', 'cashier'])
-          && hasMatchingDocumentId(request.resource.data, documentId, 'sales');
+          && validSale(storeId, request.resource.data, documentId);
         allow update: if hasRole(storeId, ['owner', 'manager'])
-          && hasMatchingDocumentId(request.resource.data, documentId, 'sales');
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+          && resource.data.status == 'complete'
+          && request.resource.data.status == 'refunded';
         allow delete: if hasRole(storeId, ['owner']);
       }
 
