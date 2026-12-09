@@ -1,6 +1,16 @@
 import type { Customer, Sale, StockMovement } from '../types/boutique';
 import type { PendingSyncMutation } from './syncOutbox';
 
+const stripUndefined = (value: unknown): unknown => {
+  if (Array.isArray(value)) return value.map(stripUndefined);
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value as Record<string, unknown>)
+      .filter(([, item]) => item !== undefined)
+      .map(([key, item]) => [key, stripUndefined(item)]));
+  }
+  return value;
+};
+
 export interface SaleOperationInput {
   storeId: string;
   actorUid: string;
@@ -84,14 +94,14 @@ export const buildSaleOperationMutation = (input: SaleOperationInput): PendingSy
 
   const payload: Record<string, unknown> = {
     id: sale.syncId,
-    sale: { ...sale },
+    sale: stripUndefined({ ...sale }),
     stockMovements,
     createdAt: sale.date,
     createdBy: actorUid
   };
   if (customerBefore && customerAfter) {
-    payload.customerBefore = { ...customerBefore };
-    payload.customerAfter = { ...customerAfter };
+    payload.customerBefore = stripUndefined({ ...customerBefore });
+    payload.customerAfter = stripUndefined({ ...customerAfter });
   }
 
   return {
