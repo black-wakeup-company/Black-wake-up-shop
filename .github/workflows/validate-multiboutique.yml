@@ -58,6 +58,8 @@ jobs:
 
       - name: Purchase order sync tests
         run: npm run test:purchase-order-sync
+      - name: Purchase receipt sync tests
+        run: npm run test:purchase-receipt-sync
 
       - name: Supplier payment planner tests
         run: npm run test:supplier-payment
