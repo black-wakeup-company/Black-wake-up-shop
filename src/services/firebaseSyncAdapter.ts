@@ -46,6 +46,42 @@ const validatePayload = (
     return payload;
   }
 
+  if (mutation.entity === 'customerDebtOperations') {
+    const before = payload.customerBefore as Record<string, unknown> | undefined;
+    const after = payload.customerAfter as Record<string, unknown> | undefined;
+    const transaction = payload.transaction as Record<string, unknown> | undefined;
+    if (mutation.operation !== 'create' || payload.id !== mutation.documentId
+      || payload.createdBy !== actor.uid || payload.createdAt !== mutation.createdAt
+      || typeof payload.customerId !== 'string' || !payload.customerId.trim()
+      || !before || !after || !transaction
+      || before.id !== payload.customerId || after.id !== payload.customerId
+      || transaction.id !== mutation.documentId || transaction.customerId !== payload.customerId
+      || transaction.createdBy !== actor.uid || transaction.date !== mutation.createdAt
+      || typeof transaction.amount !== 'number' || !Number.isFinite(transaction.amount) || transaction.amount <= 0
+      || transaction.balanceBefore !== before.debtBalance || transaction.balanceAfter !== after.debtBalance
+      || before.debtBalance - transaction.amount !== after.debtBalance
+      || after.createdAt !== before.createdAt
+      || after.revision !== Number(before.revision ?? 0) + 1) {
+      throw new Error('Agrégat de règlement de dette client invalide.');
+    }
+    const operationRef = doc(database, 'stores', mutation.storeId, 'customerDebtOperations', mutation.documentId);
+    const customerRef = doc(database, 'stores', mutation.storeId, 'customers', payload.customerId);
+    await runTransaction(database, async transactionDb => {
+      const operationSnapshot = await transactionDb.get(operationRef);
+      if (operationSnapshot.exists()) {
+        if (samePayload(operationSnapshot.data(), payload)) return;
+        throw new Error('Conflit : ce règlement client existe déjà avec un autre contenu.');
+      }
+      const customerSnapshot = await transactionDb.get(customerRef);
+      if (!customerSnapshot.exists() || !samePayload(customerSnapshot.data(), before)) {
+        throw new Error('Conflit de révision : la fiche client a changé depuis la préparation du règlement.');
+      }
+      transactionDb.set(customerRef, after);
+      transactionDb.set(operationRef, payload);
+    });
+    return;
+  }
+
   if (mutation.entity === 'saleOperations') {
     const sale = payload.sale as Record<string, unknown> | undefined;
     const before = payload.customerBefore as Record<string, unknown> | undefined;
