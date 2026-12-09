@@ -33,6 +33,8 @@
     "test:supplier-financial-journal": "node --import tsx --test tests/supplier-financial-journal.test.mjs",
     "test:supplier-financial-sync": "node --import tsx --test tests/supplier-financial-sync-mutation.test.mjs",
     "test:supplier-financial-hydration": "node --import tsx --test tests/supplier-financial-hydration.test.mjs",
+    "test:customer-debt-sync": "node --import tsx --test tests/customer-debt-sync-mutation.test.mjs",
+    "test:customer-debt-hydration": "node --import tsx --test tests/customer-debt-hydration.test.mjs",
     "test:purchase-order-sync": "node --import tsx --test tests/purchase-order-sync.test.mjs",
     "test:purchase-receipt-sync": "node --experimental-strip-types --test tests/purchase-receipt-sync.test.mjs"
   },
