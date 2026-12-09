@@ -57,6 +57,8 @@ const validatePayload = (
       || before.id !== payload.customerId || after.id !== payload.customerId
       || transaction.id !== mutation.documentId || transaction.customerId !== payload.customerId
       || transaction.createdBy !== actor.uid || transaction.date !== mutation.createdAt
+      || typeof transaction.cashierName !== 'string' || !transaction.cashierName.trim()
+      || payload.amount !== transaction.amount
       || typeof transaction.amount !== 'number' || !Number.isFinite(transaction.amount) || transaction.amount <= 0
       || typeof before.debtBalance !== 'number' || !Number.isFinite(before.debtBalance)
       || typeof after.debtBalance !== 'number' || !Number.isFinite(after.debtBalance)
