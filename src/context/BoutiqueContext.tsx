@@ -25,6 +25,8 @@ import { mergePurchaseReceiptOperations } from '../services/purchaseReceiptHydra
 import { storeDataService } from '../services/storeDataService';
 import { buildSaleOperationMutation } from '../services/saleOperationSyncMutation';
 import { mergeSaleOperations } from '../services/saleOperationHydration';
+import { buildCustomerDebtSyncMutation } from '../services/customerDebtSyncMutation';
+import { mergeCustomerDebtOperations } from '../services/customerDebtHydration';
 import { createAdminPinVerifier, verifyAdminPin } from '../utils/adminPinCrypto';
 import { migrateCashierPin, verifyCashierPin } from '../utils/cashierPin';
 import { canPerformManagementAction, isEligibleStaffAdministrator, isLastActiveAdministrator, ManagementCapability } from '../utils/accessControl';
@@ -693,12 +695,19 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
       if (!user || !user.emailVerified) return;
       inFlight = true;
       try {
-        const remote = await storeDataService.listSaleOperations(storeId, user);
+        const [remoteSales, remoteDebtOperations] = await Promise.all([
+          storeDataService.listSaleOperations(storeId, user),
+          storeDataService.listCustomerDebtOperations(storeId, user)
+        ]);
         if (cancelled || auth.currentUser?.uid !== user.uid) return;
-        const merged = mergeSaleOperations({
+        const saleMerged = mergeSaleOperations({
           sales: JSON.parse(localStorage.getItem(storageKey('SALES')) || '[]') as Sale[],
           customers: JSON.parse(localStorage.getItem(storageKey('CUSTOMERS')) || '[]') as Customer[]
-        }, remote);
+        }, remoteSales);
+        const merged = {
+          sales: saleMerged.sales,
+          customers: mergeCustomerDebtOperations(saleMerged.customers, remoteDebtOperations)
+        };
         if (cancelled || auth.currentUser?.uid !== user.uid) return;
         localStorage.setItem(storageKey('SALES'), JSON.stringify(merged.sales));
         localStorage.setItem(storageKey('CUSTOMERS'), JSON.stringify(merged.customers));
@@ -1805,18 +1814,57 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
     showToast('Fiche client mise à jour', 'info');
   };
 
-  const settleCustomerDebt = (customerId: string, amount: number) => {
+  const settleCustomerDebt = async (customerId: string, amount: number): Promise<void> => {
     if (!requireAdminAccess('customer-debt:settle', 'l’enregistrement des règlements de dette')) return;
-    setCustomers((prev) =>
-      prev.map((c) => {
-        if (c.id === customerId) {
-          const newDebt = Math.max(0, c.debtBalance - amount);
-          return { ...c, debtBalance: newDebt };
-        }
-        return c;
-      })
-    );
-    showToast(`Règlement de dette de ${formatMoney(amount)} enregistré avec succès`, 'success');
+    if (!saleRecoveryReady) {
+      showToast('Récupération des données en cours. Réessayez dans un instant.', 'warning');
+      return;
+    }
+    const customerBefore = customers.find(customer => customer.id === customerId);
+    if (!customerBefore) {
+      showToast('Client introuvable pour ce règlement.', 'warning');
+      return;
+    }
+    if (!Number.isFinite(amount) || amount <= 0 || amount > customerBefore.debtBalance) {
+      showToast('Le montant doit être positif et ne peut pas dépasser la dette restante.', 'warning');
+      return;
+    }
+    const date = new Date().toISOString();
+    const customerAfter: Customer = {
+      ...customerBefore,
+      debtBalance: customerBefore.debtBalance - amount,
+      revision: (customerBefore.revision ?? 0) + 1
+    };
+    try {
+      if (isTenant) {
+        const actorUid = auth.currentUser?.uid;
+        if (!storeId || !actorUid) throw new Error('Session boutique invalide : règlement non enregistré.');
+        const settlementId = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID()
+          : 'debt-' + Date.now() + '-' + Math.random().toString(36).slice(2);
+        const mutation = buildCustomerDebtSyncMutation({
+          storeId, actorUid, settlementId, amount, date,
+          cashierName: activeCashier?.name || settings.cashierName,
+          customerBefore, customerAfter
+        });
+        // The outbox is durable before the local balance is changed.
+        await syncOutbox.enqueue(mutation);
+      }
+      const nextCustomers = customers.map(customer =>
+        customer.id === customerId ? customerAfter : customer
+      );
+      try {
+        localStorage.setItem(storageKey('CUSTOMERS'), JSON.stringify(nextCustomers));
+      } catch (storageError) {
+        console.warn('Customer debt settlement persisted in memory/outbox; localStorage write deferred.', storageError);
+      }
+      setCustomers(nextCustomers);
+      if (selectedCustomer?.id === customerId) setSelectedCustomer(customerAfter);
+      if (isTenant) requestSyncNow();
+      showToast('Règlement de dette de ' + formatMoney(amount) + ' enregistré avec succès', 'success');
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Impossible de sécuriser le règlement client.', 'error');
+    }
   };
 
   // Currency & Exchange Rate Helpers
