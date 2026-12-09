@@ -245,6 +245,43 @@ service cloud.firestore {
         allow delete: if false;
       }
 
+
+      match /purchaseOrderOperations/{operationId} {
+        allow read: if hasRole(storeId, ['owner', 'manager']);
+        allow create: if hasRole(storeId, ['owner', 'manager'])
+          && request.resource.data.keys().hasOnly(['id', 'order', 'createdAt', 'createdBy'])
+          && request.resource.data.keys().hasAll(['id', 'order', 'createdAt', 'createdBy'])
+          && request.resource.data.id == operationId
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.createdAt is string
+          && request.resource.data.order is map
+          && request.resource.data.order.keys().hasOnly([
+            'id', 'supplierId', 'supplierName', 'orderDate', 'expectedDate', 'status',
+            'currency', 'exchangeRateUsed', 'items', 'subtotal', 'total', 'notes', 'createdAt', 'createdBy'
+          ])
+          && request.resource.data.order.keys().hasAll([
+            'id', 'supplierId', 'supplierName', 'orderDate', 'status', 'currency',
+            'exchangeRateUsed', 'items', 'subtotal', 'total', 'createdAt', 'createdBy'
+          ])
+          && request.resource.data.order.id == operationId
+          && request.resource.data.order.supplierId is string
+          && request.resource.data.order.supplierId.size() > 0
+          && request.resource.data.order.supplierName is string
+          && request.resource.data.order.orderDate is string
+          && request.resource.data.order.status == 'ordered'
+          && request.resource.data.order.currency in ['FC', 'USD']
+          && request.resource.data.order.exchangeRateUsed is number
+          && request.resource.data.order.exchangeRateUsed > 0
+          && request.resource.data.order.items is list
+          && request.resource.data.order.items.size() > 0
+          && request.resource.data.order.items.size() <= 200
+          && request.resource.data.order.subtotal is number
+          && request.resource.data.order.subtotal >= 0
+          && request.resource.data.order.total is number
+          && request.resource.data.order.total >= 0;
+        allow update, delete: if false;
+      }
+
       match /supplierFinancialOperations/{operationId} {
         allow read: if hasRole(storeId, ['owner', 'manager']);
         allow create: if hasRole(storeId, ['owner', 'manager'])
