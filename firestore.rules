@@ -320,10 +320,11 @@ service cloud.firestore {
           && request.resource.data.sale is map
           && request.resource.data.sale.syncId == operationId
           && request.resource.data.sale.status == 'complete'
+          && request.resource.data.createdAt == request.resource.data.sale.date
           && request.resource.data.stockMovements is list
           && request.resource.data.stockMovements.size() > 0
           && request.resource.data.stockMovements.size() <= 100
-          && getAfter(/databases/$(database)/documents/stores/$(storeId)/sales/$(operationId)).data.syncId == operationId
+          && getAfter(/databases/$(database)/documents/stores/$(storeId)/sales/$(operationId)).data == request.resource.data.sale
           && (
             (!request.resource.data.keys().hasAny(['customerBefore'])
               && !request.resource.data.keys().hasAny(['customerAfter'])
@@ -337,8 +338,8 @@ service cloud.firestore {
               && request.resource.data.customerAfter.id == request.resource.data.sale.customerId
               && request.resource.data.customerAfter.createdAt == request.resource.data.customerBefore.createdAt
               && request.resource.data.customerAfter.revision == request.resource.data.customerBefore.get('revision', 0) + 1
-              && getAfter(/databases/$(database)/documents/stores/$(storeId)/customers/$(request.resource.data.sale.customerId)).data.revision
-                == request.resource.data.customerAfter.revision
+              && getAfter(/databases/$(database)/documents/stores/$(storeId)/customers/$(request.resource.data.sale.customerId)).data
+                == request.resource.data.customerAfter
             )
           );
         allow update, delete: if false;
