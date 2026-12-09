@@ -1081,6 +1081,7 @@ test('manager settles customer debt atomically with an immutable operation marke
     tx.set(doc(managerDb, 'stores', storeId, 'customerDebtOperations', operationId), operation);
   }));
   await assertSucceeds(getDoc(doc(managerDb, 'stores', storeId, 'customerDebtOperations', operationId)));
+  await assertSucceeds(getDoc(doc(dbFor(cashierUid), 'stores', storeId, 'customerDebtOperations', operationId)));
   await assertFails(updateDoc(doc(managerDb, 'stores', storeId, 'customerDebtOperations', operationId), { amount: 90 }));
 });
 
