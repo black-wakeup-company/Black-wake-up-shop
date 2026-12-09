@@ -1,6 +1,6 @@
 import type { StoreCollection } from './storeDataService';
 
-export type SyncEntity = StoreCollection | 'stockMovements' | 'settings' | 'supplierFinancialOperations' | 'purchaseOrderOperations' | 'purchaseReceiptOperations';
+export type SyncEntity = StoreCollection | 'stockMovements' | 'settings' | 'supplierFinancialOperations' | 'purchaseOrderOperations' | 'purchaseReceiptOperations' | 'saleOperations';
 export type SyncOperation = 'create' | 'update' | 'delete';
 
 export interface PendingSyncMutation {
@@ -84,12 +84,13 @@ const validateMutation = (mutation: PendingSyncMutation): void => {
   if (!['create', 'update', 'delete'].includes(mutation.operation)) {
     throw new Error('Opération de synchronisation invalide.');
   }
-  if (!['products', 'customers', 'suppliers', 'sales', 'expenses', 'cashSessions', 'stockMovements', 'settings', 'supplierFinancialOperations', 'purchaseOrderOperations'].includes(mutation.entity)) {
+  if (!['products', 'customers', 'suppliers', 'sales', 'expenses', 'cashSessions', 'stockMovements', 'settings', 'supplierFinancialOperations', 'purchaseOrderOperations', 'purchaseReceiptOperations', 'saleOperations'].includes(mutation.entity)) {
     throw new Error('Type de donnée à synchroniser invalide.');
   }
   if ((mutation.entity === 'stockMovements' && mutation.operation !== 'create')
     || (mutation.entity === 'supplierFinancialOperations' && mutation.operation !== 'create')
     || (mutation.entity === 'purchaseOrderOperations' && mutation.operation !== 'create')
+    || (mutation.entity === 'saleOperations' && mutation.operation !== 'create')
     || (mutation.entity === 'settings' && mutation.operation === 'delete')) {
     throw new Error('Cette opération est interdite pour ce type de donnée.');
   }
@@ -131,6 +132,13 @@ const validateMutation = (mutation: PendingSyncMutation): void => {
     if (payloadDocumentId !== mutation.documentId) {
       throw new Error('Le document ciblé ne correspond pas à son identifiant dans le contenu.');
     }
+  }
+  if (mutation.entity === 'saleOperations'
+    && (!mutation.payload || mutation.payload.id !== mutation.documentId
+      || !mutation.payload.sale || !Array.isArray(mutation.payload.stockMovements)
+      || mutation.payload.sale.syncId !== mutation.documentId
+      || mutation.payload.createdBy === undefined)) {
+    throw new Error('Opération de vente invalide dans la file de synchronisation.');
   }
   if (mutation.entity === 'purchaseOrderOperations'
     && (!mutation.payload || mutation.payload.id !== mutation.documentId
