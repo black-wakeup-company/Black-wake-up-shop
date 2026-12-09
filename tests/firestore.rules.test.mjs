@@ -1057,6 +1057,59 @@ test('cashier commits a sale, customer debt and stock movement as one atomic sal
   }));
 });
 
+test('manager settles customer debt atomically with an immutable operation marker', async () => {
+  const ownerDb = dbFor(ownerUid);
+  const managerDb = dbFor(managerUid);
+  const customerId = 'debt-customer-1';
+  const operationId = 'debt-settlement-1';
+  const createdAt = new Date().toISOString();
+  const before = validCustomer(customerId, { debtBalance: 250, revision: 2 });
+  const after = { ...before, debtBalance: 150, revision: 3 };
+  await assertSucceeds(setDoc(doc(ownerDb, 'stores', storeId, 'customers', customerId), before));
+  const transaction = {
+    id: operationId, customerId, amount: 100,
+    balanceBefore: 250, balanceAfter: 150,
+    date: createdAt, cashierName: 'Gestionnaire', createdBy: managerUid
+  };
+  const operation = {
+    id: operationId, customerId, amount: 100, transaction,
+    customerBefore: before, customerAfter: after,
+    createdAt, createdBy: managerUid
+  };
+  await assertSucceeds(runTransaction(managerDb, async tx => {
+    tx.update(doc(managerDb, 'stores', storeId, 'customers', customerId), after);
+    tx.set(doc(managerDb, 'stores', storeId, 'customerDebtOperations', operationId), operation);
+  }));
+  await assertSucceeds(getDoc(doc(managerDb, 'stores', storeId, 'customerDebtOperations', operationId)));
+  await assertFails(updateDoc(doc(managerDb, 'stores', storeId, 'customerDebtOperations', operationId), { amount: 90 }));
+});
+
+test('customer debt settlement rejects excess amounts and cashier creation', async () => {
+  const ownerDb = dbFor(ownerUid);
+  const cashierDb = dbFor(cashierUid);
+  const customerId = 'debt-customer-2';
+  const operationId = 'debt-settlement-invalid';
+  const createdAt = new Date().toISOString();
+  const before = validCustomer(customerId, { debtBalance: 50, revision: 0 });
+  const after = { ...before, debtBalance: 0, revision: 1 };
+  await assertSucceeds(setDoc(doc(ownerDb, 'stores', storeId, 'customers', customerId), before));
+  const transaction = {
+    id: operationId, customerId, amount: 80,
+    balanceBefore: 50, balanceAfter: 0,
+    date: createdAt, cashierName: 'Caissier', createdBy: cashierUid
+  };
+  const operation = {
+    id: operationId, customerId, amount: 80, transaction,
+    customerBefore: before, customerAfter: after,
+    createdAt, createdBy: cashierUid
+  };
+  await assertFails(runTransaction(cashierDb, async tx => {
+    tx.update(doc(cashierDb, 'stores', storeId, 'customers', customerId), after);
+    tx.set(doc(cashierDb, 'stores', storeId, 'customerDebtOperations', operationId), operation);
+  }));
+  await assertFails(setDoc(doc(ownerDb, 'stores', storeId, 'customerDebtOperations', operationId), operation));
+});
+
 test('sale operation marker cannot be created without the matching sale document', async () => {
   const cashierDb = dbFor(cashierUid);
   const saleId = 'sale-operation-orphan';
