@@ -66,6 +66,23 @@ beforeEach(async () => {
 const dbFor = (uid, email_verified = true) =>
   env.authenticatedContext(uid, { email_verified, email: `${uid}@example.test` }).firestore();
 
+const validCustomer = (id, overrides = {}) => ({
+  id, name: 'Client test', phone: '+243000000000',
+  totalSpent: 0, ordersCount: 0, loyaltyPoints: 0, debtBalance: 0,
+  createdAt: new Date().toISOString(), ...overrides
+});
+
+const validSale = (id, overrides = {}) => ({
+  id, syncId: id, date: new Date().toISOString(),
+  cashierName: 'Caissier test', customerName: 'Client Comptoir',
+  items: [{ productId: 'p1', productName: 'Produit', sku: 'P1', quantity: 1,
+    purchasePrice: 5, unitPrice: 10, discountPercentage: 0, total: 10 }],
+  subtotal: 10, discountTotal: 0, taxTotal: 0, total: 10,
+  paymentMethod: 'especes', paidInCurrency: 'FC', exchangeRateUsed: 2800,
+  amountReceived: 10, changeGiven: 0, changeCurrency: 'FC', status: 'complete',
+  ...overrides
+});
+
 test('owner can provision a store and owner membership atomically on first login', async () => {
   const newOwnerUid = 'new-owner-1';
   const db = dbFor(newOwnerUid);
@@ -209,9 +226,39 @@ test('manager can manage products and expenses, but not members or settings', as
 test('cashier can create sales and read products but cannot alter stock or expenses', async () => {
   const db = dbFor(cashierUid);
   await assertSucceeds(getDoc(doc(db, 'stores', storeId, 'products', 'p1')));
-  await assertSucceeds(setDoc(doc(db, 'stores', storeId, 'sales', 's1'), { id: 's1', total: 100 }));
+  await assertSucceeds(setDoc(doc(db, 'stores', storeId, 'sales', 's1'), validSale('s1')));
   await assertFails(setDoc(doc(db, 'stores', storeId, 'products', 'p2'), { id: 'p2' }));
   await assertFails(setDoc(doc(db, 'stores', storeId, 'expenses', 'e1'), { id: 'e1' }));
+});
+
+test('credit sales require an existing customer and valid sale totals', async () => {
+  const db = dbFor(cashierUid);
+  await assertSucceeds(setDoc(doc(db, 'stores', storeId, 'customers', 'credit-customer'),
+    validCustomer('credit-customer')));
+  await assertSucceeds(setDoc(doc(db, 'stores', storeId, 'sales', 'credit-sale-valid'),
+    validSale('credit-sale-valid', { paymentMethod: 'credit', amountReceived: 0,
+      customerId: 'credit-customer', customerName: 'Client test' })));
+  await assertFails(setDoc(doc(db, 'stores', storeId, 'sales', 'credit-sale-no-customer'),
+    validSale('credit-sale-no-customer', { paymentMethod: 'credit', amountReceived: 0 })));
+  await assertFails(setDoc(doc(db, 'stores', storeId, 'sales', 'credit-sale-unknown-customer'),
+    validSale('credit-sale-unknown-customer', { paymentMethod: 'credit', amountReceived: 0,
+      customerId: 'missing-customer' })));
+  await assertFails(setDoc(doc(db, 'stores', storeId, 'sales', 'sale-negative-total'),
+    validSale('sale-negative-total', { total: -1 })));
+  await assertFails(setDoc(doc(db, 'stores', storeId, 'sales', 'sale-extra-field'),
+    validSale('sale-extra-field', { privileged: true })));
+});
+
+test('customer documents require bounded and non-negative business fields', async () => {
+  const db = dbFor(ownerUid);
+  await assertSucceeds(setDoc(doc(db, 'stores', storeId, 'customers', 'valid-customer'),
+    validCustomer('valid-customer')));
+  await assertFails(setDoc(doc(db, 'stores', storeId, 'customers', 'negative-debt'),
+    validCustomer('negative-debt', { debtBalance: -100 })));
+  await assertFails(setDoc(doc(db, 'stores', storeId, 'customers', 'unexpected-field'),
+    validCustomer('unexpected-field', { isAdmin: true })));
+  await assertFails(setDoc(doc(db, 'stores', storeId, 'customers', 'wrong-id'),
+    validCustomer('different-id')));
 });
 
 test('unverified and inactive accounts cannot access store data', async () => {
@@ -398,9 +445,8 @@ test('document identity must match its Firestore key, including technical sales 
   await assertFails(setDoc(doc(ownerDb, 'stores', storeId, 'products', 'product-key'), {
     id: 'different-product-id', name: 'Mismatch'
   }));
-  await assertSucceeds(setDoc(doc(ownerDb, 'stores', storeId, 'sales', 'sale-sync-key'), {
-    id: 'VTE-2026-0042', syncId: 'sale-sync-key', total: 100
-  }));
+  await assertSucceeds(setDoc(doc(ownerDb, 'stores', storeId, 'sales', 'sale-sync-key'),
+    validSale('VTE-2026-0042', { syncId: 'sale-sync-key' })));
   await assertFails(setDoc(doc(ownerDb, 'stores', storeId, 'sales', 'wrong-sync-key'), {
     id: 'VTE-2026-0043', syncId: 'another-sync-key', total: 100
   }));
@@ -505,15 +551,15 @@ test('Firebase adapter version-controls customer updates for an authorized cashi
   const db = dbFor(cashierUid);
   const adapter = createFirebaseSyncAdapter(db);
   const target = doc(db, 'stores', storeId, 'customers', 'versioned-customer');
-  await setDoc(target, { id: 'versioned-customer', name: 'Client avant' });
+  await setDoc(target, validCustomer('versioned-customer'));
   await assertSucceeds(adapter.apply({
     id: 'job-customer-update', storeId, entity: 'customers', operation: 'update',
     documentId: 'versioned-customer', expectedRevision: 0,
-    payload: { id: 'versioned-customer', name: 'Client après' },
+    payload: validCustomer('versioned-customer', { name: 'Client après' }),
     createdAt: new Date().toISOString(), attempts: 0
   }, { uid: cashierUid, emailVerified: true, storeId, role: 'cashier', active: true }));
   assert.deepEqual((await getDoc(target)).data(), {
-    id: 'versioned-customer', name: 'Client après', revision: 1
+    ...validCustomer('versioned-customer', { name: 'Client après' }), revision: 1
   });
 });
 
@@ -522,11 +568,11 @@ test('Firestore rules reject product and customer updates that do not advance re
   const productRef = doc(db, 'stores', storeId, 'products', 'revision-guard-product');
   const customerRef = doc(db, 'stores', storeId, 'customers', 'revision-guard-customer');
   await setDoc(productRef, { id: 'revision-guard-product', name: 'P', revision: 4 });
-  await setDoc(customerRef, { id: 'revision-guard-customer', name: 'C', revision: 2 });
+  await setDoc(customerRef, validCustomer('revision-guard-customer', { name: 'C', revision: 2 }));
   await assertFails(updateDoc(productRef, { name: 'Bypass sans révision' }));
   await assertFails(updateDoc(customerRef, { name: 'Bypass sans révision' }));
   await assertSucceeds(updateDoc(productRef, { name: 'Révision valide', revision: 5 }));
-  await assertSucceeds(updateDoc(customerRef, { name: 'Révision valide', revision: 3 }));
+  await assertSucceeds(updateDoc(customerRef, { ...validCustomer('revision-guard-customer', { name: 'Révision valide', revision: 3 }), createdAt: (await getDoc(customerRef)).data().createdAt }));
 });
 
 test('Firebase adapter rejects a stale product update without overwriting the newer revision', async () => {
