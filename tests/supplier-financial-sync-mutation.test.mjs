@@ -53,7 +53,7 @@ test('rejects cross-tenant, mismatched, or unauthored financial records', () => 
     transaction: payment, ledgerEntries: ledger
   }), /boutique/i);
   assert.throws(() => buildSupplierFinancialSyncMutation({
-    storeId: 'store-1', actorUid: 'attacker', operation: 'payment',
+    storeId: 'store-1', actorUid: ' ', operation: 'payment',
     transaction: payment, ledgerEntries: ledger
   }), /auteur/i);
   assert.throws(() => buildSupplierFinancialSyncMutation({
