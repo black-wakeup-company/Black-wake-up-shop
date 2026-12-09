@@ -211,6 +211,19 @@ export const storeDataService = {
 
 
 
+  /** Read immutable customer debt settlement events for balance hydration. */
+  async listCustomerDebtOperations(storeId: string, user?: User): Promise<Record<string, unknown>[]> {
+    requireAuthenticatedUser(user);
+    const snapshot = await getDocs(collection(db, 'stores', requireStoreId(storeId), 'customerDebtOperations'));
+    return snapshot.docs.map(item => {
+      const value = item.data();
+      if (value.id !== item.id || typeof value.customerId !== 'string' || !value.customerAfter) {
+        throw new Error(`Règlement client incohérent : ${item.id}.`);
+      }
+      return value;
+    });
+  },
+
   /** Read immutable sale aggregates for idempotent sales/customer hydration. */
   async listSaleOperations(storeId: string, user?: User): Promise<Record<string, unknown>[]> {
     requireAuthenticatedUser(user);
