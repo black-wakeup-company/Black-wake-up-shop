@@ -246,6 +246,39 @@ service cloud.firestore {
       }
 
 
+      match /purchaseReceiptOperations/{operationId} {
+        allow read: if hasRole(storeId, ['owner', 'manager']);
+        allow create: if hasRole(storeId, ['owner', 'manager'])
+          && request.resource.data.keys().hasOnly([
+            'id', 'idempotencyKey', 'receipt', 'order', 'products', 'ledgerEntry', 'createdAt', 'createdBy'
+          ])
+          && request.resource.data.keys().hasAll([
+            'id', 'idempotencyKey', 'receipt', 'order', 'products', 'ledgerEntry', 'createdAt', 'createdBy'
+          ])
+          && request.resource.data.id == operationId
+          && request.resource.data.idempotencyKey == operationId
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.createdAt is string
+          && request.resource.data.receipt is map
+          && request.resource.data.receipt.idempotencyKey == operationId
+          && request.resource.data.receipt.id is string
+          && request.resource.data.receipt.purchaseOrderId is string
+          && request.resource.data.receipt.supplierId is string
+          && request.resource.data.receipt.items is list
+          && request.resource.data.receipt.items.size() > 0
+          && request.resource.data.receipt.items.size() <= 200
+          && request.resource.data.order is map
+          && request.resource.data.order.id == request.resource.data.receipt.purchaseOrderId
+          && request.resource.data.order.status in ['partially_received', 'received']
+          && request.resource.data.products is list
+          && request.resource.data.products.size() > 0
+          && request.resource.data.products.size() <= 500
+          && request.resource.data.ledgerEntry is map
+          && request.resource.data.ledgerEntry.sourceId == request.resource.data.receipt.id
+          && request.resource.data.ledgerEntry.supplierId == request.resource.data.receipt.supplierId;
+        allow update, delete: if false;
+      }
+
       match /purchaseOrderOperations/{operationId} {
         allow read: if hasRole(storeId, ['owner', 'manager']);
         allow create: if hasRole(storeId, ['owner', 'manager'])
