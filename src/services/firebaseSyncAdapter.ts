@@ -46,6 +46,38 @@ const validatePayload = (
     return payload;
   }
 
+  if (mutation.entity === 'saleOperations') {
+    const sale = payload.sale as Record<string, unknown> | undefined;
+    const before = payload.customerBefore as Record<string, unknown> | undefined;
+    const after = payload.customerAfter as Record<string, unknown> | undefined;
+    const movements = payload.stockMovements as Record<string, unknown>[] | undefined;
+    if (mutation.operation !== 'create' || payload.id !== mutation.documentId
+      || payload.createdBy !== actor.uid || payload.createdAt !== mutation.createdAt
+      || !sale || sale.syncId !== mutation.documentId || sale.status !== 'complete'
+      || !Array.isArray(sale.items) || sale.items.length === 0
+      || !Array.isArray(movements) || movements.length === 0
+      || Boolean(before) !== Boolean(after)
+      || (sale.paymentMethod === 'credit' && (!sale.customerId || !before || !after))
+      || (before && (before.id !== sale.customerId || after?.id !== sale.customerId
+        || after?.createdAt !== before.createdAt
+        || after?.revision !== Number(before.revision ?? 0) + 1))) {
+      throw new Error('Agrégat de synchronisation de vente invalide.');
+    }
+    const seenMovements = new Set<string>();
+    for (const movement of movements) {
+      if (typeof movement.id !== 'string' || !movement.id.trim() || movement.id.includes('/')
+        || seenMovements.has(movement.id) || movement.createdBy !== actor.uid
+        || movement.reason !== 'sale' || movement.referenceId !== mutation.documentId
+        || typeof movement.productId !== 'string' || !movement.productId.trim()
+        || !Number.isFinite(movement.quantityDelta) || movement.quantityDelta >= 0
+        || movement.createdAt !== mutation.createdAt) {
+        throw new Error('Mouvement de stock invalide dans l’agrégat de vente.');
+      }
+      seenMovements.add(movement.id);
+    }
+    return payload;
+  }
+
   if (mutation.entity === 'purchaseOrderOperations') {
     const order = payload.order as Record<string, unknown> | undefined;
     if (mutation.operation !== 'create' || payload.id !== mutation.documentId
@@ -170,6 +202,52 @@ export const createFirebaseSyncAdapter = (database: Firestore = db): SyncAdapter
       throw new Error(
         'Synchronisation bloquée : seules les créations et les modifications versionnées de produits, clients et fournisseurs sont autorisées.'
       );
+    }
+
+    if (mutation.entity === 'saleOperations') {
+      const aggregate = validatePayload(mutation, actor);
+      const sale = aggregate.sale as Record<string, unknown>;
+      const movements = aggregate.stockMovements as Record<string, unknown>[];
+      const before = aggregate.customerBefore as Record<string, unknown> | undefined;
+      const after = aggregate.customerAfter as Record<string, unknown> | undefined;
+      const operationRef = doc(database, 'stores', mutation.storeId, 'saleOperations', mutation.documentId);
+      const saleRef = doc(database, 'stores', mutation.storeId, 'sales', mutation.documentId);
+      const movementRefs = movements.map(item =>
+        doc(database, 'stores', mutation.storeId, 'stockMovements', String(item.id))
+      );
+      const customerRef = before
+        ? doc(database, 'stores', mutation.storeId, 'customers', String(before.id))
+        : undefined;
+
+      await runTransaction(database, async transaction => {
+        const operationSnapshot = await transaction.get(operationRef);
+        if (operationSnapshot.exists()) {
+          if (samePayload(operationSnapshot.data(), aggregate)) return;
+          throw new Error('Conflit de création : cette opération de vente existe déjà avec un autre contenu.');
+        }
+        const saleSnapshot = await transaction.get(saleRef);
+        const movementSnapshots = [];
+        for (const reference of movementRefs) movementSnapshots.push(await transaction.get(reference));
+        const customerSnapshot = customerRef ? await transaction.get(customerRef) : undefined;
+
+        if (saleSnapshot.exists() || movementSnapshots.some(snapshot => snapshot.exists())) {
+          throw new Error('Conflit de vente : un document lié existe déjà sans son agrégat.');
+        }
+        if (before && after && customerSnapshot) {
+          if (!customerSnapshot.exists()) {
+            throw new Error('Conflit de client : la fiche liée à cette vente n’existe plus.');
+          }
+          const current = customerSnapshot.data();
+          if (!samePayload(current, before)) {
+            throw new Error('Conflit de révision : la fiche client a changé depuis la préparation de la vente.');
+          }
+          transaction.set(customerRef!, after);
+        }
+        transaction.set(saleRef, sale);
+        movementRefs.forEach((reference, index) => transaction.set(reference, movements[index]));
+        transaction.set(operationRef, aggregate);
+      });
+      return;
     }
 
     const payload = validatePayload(mutation, actor);
