@@ -46,6 +46,45 @@ const validatePayload = (
     return payload;
   }
 
+  if (mutation.entity === 'supplierFinancialOperations') {
+    if (mutation.operation !== 'create' || payload.id !== mutation.documentId
+      || !['payment', 'refund'].includes(String(payload.operation))
+      || typeof payload.supplierId !== 'string' || !payload.supplierId.trim()
+      || typeof payload.createdAt !== 'string' || !Number.isFinite(Date.parse(payload.createdAt))
+      || payload.createdBy !== actor.uid
+      || !payload.transaction || typeof payload.transaction !== 'object'
+      || Array.isArray(payload.transaction)
+      || !Array.isArray(payload.ledgerEntries) || payload.ledgerEntries.length === 0) {
+      throw new Error('Contenu de synchronisation financière fournisseur invalide.');
+    }
+    const transaction = payload.transaction as Record<string, unknown>;
+    const expectedActorField = payload.operation === 'payment' ? transaction.createdBy : transaction.receivedBy;
+    if (transaction.id !== mutation.documentId || transaction.supplierId !== payload.supplierId
+      || expectedActorField !== actor.uid) {
+      throw new Error('Identité de la transaction fournisseur incohérente.');
+    }
+    const seen = new Set<string>();
+    for (const rawEntry of payload.ledgerEntries) {
+      if (!rawEntry || typeof rawEntry !== 'object' || Array.isArray(rawEntry)) {
+        throw new Error('Écriture comptable fournisseur invalide.');
+      }
+      const entry = rawEntry as Record<string, unknown>;
+      if (typeof entry.id !== 'string' || !entry.id.trim() || entry.id.includes('/')
+        || seen.has(entry.id) || entry.supplierId !== payload.supplierId
+        || entry.sourceId !== mutation.documentId || entry.createdBy !== actor.uid
+        || !Number.isFinite(entry.balanceDeltaFC) || !Number.isFinite(entry.amountFC)
+        || !Number.isFinite(Date.parse(String(entry.date)))) {
+        throw new Error('Écriture comptable fournisseur incohérente.');
+      }
+      seen.add(entry.id);
+      if ((payload.operation === 'payment' && entry.type !== 'payment')
+        || (payload.operation === 'refund' && entry.type !== 'supplier_refund')) {
+        throw new Error('Type d’écriture comptable fournisseur incompatible.');
+      }
+    }
+    return payload;
+  }
+
   if (mutation.entity === 'stockMovements') {
     if (payload.id !== mutation.documentId || payload.createdBy !== actor.uid) {
       throw new Error('Identité ou auteur du mouvement de stock incohérent.');
