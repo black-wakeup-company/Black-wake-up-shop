@@ -209,6 +209,32 @@ export const storeDataService = {
     await setDoc(doc(db, 'stores', requireStoreId(storeId), 'stockMovements', id), movement);
   },
 
+
+  /**
+   * Read immutable supplier payment/refund aggregates. Firestore rules restrict
+   * this collection to active owners and managers; the caller must still handle
+   * permission denial without discarding local-only records.
+   */
+  async listSupplierFinancialOperations(
+    storeId: string,
+    user?: User
+  ): Promise<Record<string, unknown>[]> {
+    requireAuthenticatedUser(user);
+    const snapshot = await getDocs(collection(
+      db,
+      'stores',
+      requireStoreId(storeId),
+      'supplierFinancialOperations'
+    ));
+    return snapshot.docs.map((item) => {
+      const data = item.data();
+      if (data.id !== item.id) {
+        throw new Error(`Opération financière fournisseur incohérente : ${item.id}.`);
+      }
+      return data;
+    });
+  },
+
   async getSettings(storeId: string, user?: User): Promise<BoutiqueSettings | null> {
     requireAuthenticatedUser(user);
     const snapshot = await getDoc(doc(db, 'stores', requireStoreId(storeId), 'settings', 'main'));

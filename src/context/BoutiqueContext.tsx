@@ -17,6 +17,8 @@ import { planSupplierPayment } from '../services/supplierPaymentPlanner';
 import { planSupplierRefund } from '../services/supplierRefundPlanner';
 import { buildCatalogCreateMutation, buildCatalogUpdateMutation } from '../services/catalogSyncMutations';
 import { buildSupplierFinancialSyncMutation } from '../services/supplierFinancialSyncMutation';
+import { mergeSupplierFinancialOperations } from '../services/supplierFinancialHydration';
+import { storeDataService } from '../services/storeDataService';
 import { buildSaleSyncMutations } from '../services/saleSyncMutations';
 import { createAdminPinVerifier, verifyAdminPin } from '../utils/adminPinCrypto';
 import { migrateCashierPin, verifyCashierPin } from '../utils/cashierPin';
@@ -624,6 +626,67 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
     void recoverCommittedSales();
     return () => { cancelled = true; };
   }, [isTenant, storeId]);
+
+
+  // Read immutable supplier financial aggregates from the cloud after local journals
+  // have been replayed. Local-only records are preserved; conflicting identities
+  // are reported and never overwritten. Cashiers do not have access to this data.
+  useEffect(() => {
+    if (!isTenant || !storeId || !saleRecoveryReady) return;
+    let cancelled = false;
+    let inFlight = false;
+
+    const hydrateSupplierFinancials = async () => {
+      if (inFlight || cancelled) return;
+      const user = auth.currentUser;
+      if (!user || !user.emailVerified) return;
+      inFlight = true;
+      try {
+        const database = getFirestore(auth.app);
+        const membershipSnapshot = await getDoc(doc(database, 'stores', storeId, 'members', user.uid));
+        if (!membershipSnapshot.exists()) return;
+        const membership = membershipSnapshot.data();
+        if (membership.active !== true || !['owner', 'manager'].includes(String(membership.role))) return;
+
+        const remoteOperations = await storeDataService.listSupplierFinancialOperations(storeId, user);
+        if (cancelled || auth.currentUser?.uid !== user.uid) return;
+
+        // Read the latest persisted arrays rather than captured React state so
+        // a concurrent local payment is not lost during the remote merge.
+        const currentPayments = JSON.parse(localStorage.getItem(storageKey('SUPPLIER_PAYMENTS')) || '[]') as SupplierPayment[];
+        const currentRefunds = JSON.parse(localStorage.getItem(storageKey('SUPPLIER_REFUNDS')) || '[]') as SupplierRefund[];
+        const currentLedger = JSON.parse(localStorage.getItem(storageKey('SUPPLIER_LEDGER')) || '[]') as SupplierLedgerEntry[];
+        const merged = mergeSupplierFinancialOperations({
+          payments: currentPayments,
+          refunds: currentRefunds,
+          ledgerEntries: currentLedger
+        }, remoteOperations);
+
+        if (cancelled || auth.currentUser?.uid !== user.uid) return;
+        localStorage.setItem(storageKey('SUPPLIER_PAYMENTS'), JSON.stringify(merged.payments));
+        localStorage.setItem(storageKey('SUPPLIER_REFUNDS'), JSON.stringify(merged.refunds));
+        localStorage.setItem(storageKey('SUPPLIER_LEDGER'), JSON.stringify(merged.ledgerEntries));
+        setSupplierPayments(merged.payments);
+        setSupplierRefunds(merged.refunds);
+        setSupplierLedgerEntries(merged.ledgerEntries);
+      } catch (error) {
+        console.warn('Supplier financial cloud hydration deferred; local data preserved.', error);
+        if (!cancelled) showToast(
+          'Lecture financière distante indisponible ou incohérente : les données locales sont conservées.',
+          'warning'
+        );
+      } finally {
+        inFlight = false;
+      }
+    };
+
+    void hydrateSupplierFinancials();
+    window.addEventListener('online', hydrateSupplierFinancials);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('online', hydrateSupplierFinancials);
+    };
+  }, [isTenant, storeId, saleRecoveryReady]);
 
   // Local (single-workspace) purchase recovery is independent from tenant sale recovery.
   useEffect(() => {

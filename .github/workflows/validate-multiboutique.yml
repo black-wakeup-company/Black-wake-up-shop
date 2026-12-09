@@ -68,6 +68,9 @@ jobs:
       - name: Supplier financial sync mutation tests
         run: npm run test:supplier-financial-sync
 
+      - name: Supplier financial hydration tests
+        run: npm run test:supplier-financial-hydration
+
       - name: Purchase receipt planner tests
         run: npm run test:purchase-receipt
 
