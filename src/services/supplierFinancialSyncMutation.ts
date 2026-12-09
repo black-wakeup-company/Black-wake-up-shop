@@ -31,11 +31,11 @@ export const buildSupplierFinancialSyncMutation = (
     throw new Error('Identifiant de transaction fournisseur invalide.');
   }
   if (input.operation === 'payment') {
-    if (!('createdBy' in transaction) || transaction.createdBy !== actorUid) {
-      throw new Error('L’auteur du paiement ne correspond pas à la session authentifiée.');
+    if (!('createdBy' in transaction) || typeof transaction.createdBy !== 'string' || !transaction.createdBy.trim()) {
+      throw new Error('Auteur du paiement manquant.');
     }
-  } else if (!('receivedBy' in transaction) || transaction.receivedBy !== actorUid) {
-    throw new Error('Le réceptionnaire du remboursement ne correspond pas à la session authentifiée.');
+  } else if (!('receivedBy' in transaction) || typeof transaction.receivedBy !== 'string' || !transaction.receivedBy.trim()) {
+    throw new Error('Réceptionnaire du remboursement manquant.');
   }
   if (!transaction.supplierId?.trim() || transaction.supplierId.includes('/')) {
     throw new Error('Identifiant du fournisseur invalide.');
@@ -59,7 +59,7 @@ export const buildSupplierFinancialSyncMutation = (
     if (entry.supplierId !== transaction.supplierId || entry.sourceId !== transactionId) {
       throw new Error('Une écriture comptable ne correspond pas à la transaction fournisseur.');
     }
-    if (entry.createdBy !== actorUid || !Number.isFinite(entry.balanceDeltaFC)
+    if (typeof entry.createdBy !== 'string' || !entry.createdBy.trim() || !Number.isFinite(entry.balanceDeltaFC)
       || !Number.isFinite(entry.amountFC) || entry.amountFC <= 0
       || !Number.isFinite(entry.exchangeRateUsed) || entry.exchangeRateUsed <= 0
       || !Number.isFinite(Date.parse(entry.date))) {
