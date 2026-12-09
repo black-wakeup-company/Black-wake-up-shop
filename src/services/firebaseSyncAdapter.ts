@@ -60,6 +60,22 @@ const validatePayload = (
     return payload;
   }
 
+  if (mutation.entity === 'purchaseReceiptOperations') {
+    const receipt = payload.receipt as Record<string, unknown> | undefined;
+    const order = payload.order as Record<string, unknown> | undefined;
+    const ledger = payload.ledgerEntry as Record<string, unknown> | undefined;
+    if (mutation.operation !== 'create' || payload.id !== mutation.documentId
+      || payload.idempotencyKey !== mutation.documentId || payload.createdBy !== actor.uid
+      || typeof payload.createdAt !== 'string' || !Number.isFinite(Date.parse(payload.createdAt))
+      || !receipt || receipt.idempotencyKey !== mutation.documentId
+      || !order || typeof order.id !== 'string' || receipt.purchaseOrderId !== order.id
+      || !Array.isArray(payload.products) || payload.products.length === 0
+      || !ledger || ledger.sourceId !== receipt.id || ledger.supplierId !== receipt.supplierId) {
+      throw new Error('Contenu de synchronisation de réception fournisseur invalide.');
+    }
+    return payload;
+  }
+
   if (mutation.entity === 'supplierFinancialOperations') {
     if (mutation.operation !== 'create' || payload.id !== mutation.documentId
       || !['payment', 'refund'].includes(String(payload.operation))
