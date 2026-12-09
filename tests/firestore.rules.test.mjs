@@ -852,3 +852,61 @@ test('Firebase adapter creates append-only stock movement events with verified a
     payload: { ...movement, id: 'forged-movement', createdBy: ownerUid }
   }, actor), /auteur du mouvement/);
 });
+
+
+test('supplier financial aggregates are immutable and restricted to the boutique owner and manager', async () => {
+  const ownerDb = dbFor(ownerUid);
+  const managerDb = dbFor(managerUid);
+  const cashierDb = dbFor(cashierUid);
+  const operation = {
+    id: 'SP-rule-1',
+    operation: 'payment',
+    supplierId: 'supplier-1',
+    transaction: {
+      id: 'SP-rule-1', supplierId: 'supplier-1',
+      date: new Date().toISOString(), type: 'payment',
+      amount: 10, currency: 'USD', exchangeRateUsed: 2800,
+      amountFC: 28000, paymentMethod: 'cash', allocations: [],
+      createdBy: ownerUid
+    },
+    ledgerEntries: [{
+      id: 'SP-rule-1-credit', supplierId: 'supplier-1',
+      type: 'payment', sourceId: 'SP-rule-1',
+      date: new Date().toISOString(), currency: 'USD', amount: 10,
+      exchangeRateUsed: 2800, amountFC: 28000,
+      balanceDeltaFC: -28000, createdBy: ownerUid
+    }],
+    createdAt: new Date().toISOString(),
+    createdBy: ownerUid
+  };
+
+  const ownerRef = doc(ownerDb, 'stores', storeId, 'supplierFinancialOperations', operation.id);
+  await assertSucceeds(setDoc(ownerRef, operation));
+  await assertSucceeds(getDoc(ownerRef));
+  await assertFails(updateDoc(ownerRef, { createdAt: new Date().toISOString() }));
+  await assertFails(deleteDoc(ownerRef));
+
+  const managerOperation = {
+    ...operation,
+    id: 'SP-rule-manager',
+    transaction: { ...operation.transaction, id: 'SP-rule-manager', createdBy: managerUid },
+    ledgerEntries: [{ ...operation.ledgerEntries[0], id: 'SP-rule-manager-credit', sourceId: 'SP-rule-manager', createdBy: managerUid }],
+    createdBy: managerUid
+  };
+  await assertSucceeds(setDoc(doc(managerDb, 'stores', storeId, 'supplierFinancialOperations', managerOperation.id), managerOperation));
+
+  const cashierOperation = {
+    ...operation,
+    id: 'SP-rule-cashier',
+    transaction: { ...operation.transaction, id: 'SP-rule-cashier', createdBy: cashierUid },
+    ledgerEntries: [{ ...operation.ledgerEntries[0], id: 'SP-rule-cashier-credit', sourceId: 'SP-rule-cashier', createdBy: cashierUid }],
+    createdBy: cashierUid
+  };
+  await assertFails(setDoc(doc(cashierDb, 'stores', storeId, 'supplierFinancialOperations', cashierOperation.id), cashierOperation));
+  await assertFails(getDoc(doc(cashierDb, 'stores', storeId, 'supplierFinancialOperations', operation.id)));
+  await assertFails(getDoc(doc(ownerDb, 'stores', otherOwnerUid, 'supplierFinancialOperations', operation.id)));
+
+  await assertFails(setDoc(doc(ownerDb, 'stores', storeId, 'supplierFinancialOperations', 'forged'), {
+    ...operation, id: 'forged', transaction: { ...operation.transaction, id: 'different-id' }
+  }));
+});
