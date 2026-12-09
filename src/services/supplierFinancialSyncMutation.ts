@@ -3,6 +3,9 @@ import type { PendingSyncMutation } from './syncOutbox';
 
 export type SupplierFinancialTransaction = SupplierPayment | SupplierRefund;
 
+const omitUndefined = <T extends Record<string, unknown>>(value: T): T =>
+  Object.fromEntries(Object.entries(value).filter(([, item]) => item !== undefined)) as T;
+
 export interface SupplierFinancialSyncInput {
   storeId: string;
   actorUid: string;
@@ -77,8 +80,8 @@ export const buildSupplierFinancialSyncMutation = (
     id: transactionId,
     operation: input.operation,
     supplierId: transaction.supplierId,
-    transaction: { ...transaction },
-    ledgerEntries: input.ledgerEntries.map(entry => ({ ...entry })),
+    transaction: omitUndefined({ ...transaction } as unknown as Record<string, unknown>),
+    ledgerEntries: input.ledgerEntries.map(entry => omitUndefined({ ...entry } as unknown as Record<string, unknown>)),
     createdAt: transaction.date,
     createdBy: actorUid
   };
