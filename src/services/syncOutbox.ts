@@ -1,6 +1,6 @@
 import type { StoreCollection } from './storeDataService';
 
-export type SyncEntity = StoreCollection | 'stockMovements' | 'settings' | 'supplierFinancialOperations' | 'purchaseOrderOperations';
+export type SyncEntity = StoreCollection | 'stockMovements' | 'settings' | 'supplierFinancialOperations' | 'purchaseOrderOperations' | 'purchaseReceiptOperations';
 export type SyncOperation = 'create' | 'update' | 'delete';
 
 export interface PendingSyncMutation {
@@ -136,6 +136,13 @@ const validateMutation = (mutation: PendingSyncMutation): void => {
     && (!mutation.payload || mutation.payload.id !== mutation.documentId
       || !mutation.payload.order || typeof mutation.payload.order !== 'object')) {
     throw new Error('Commande fournisseur invalide dans la file de synchronisation.');
+  }
+  if (mutation.entity === 'purchaseReceiptOperations'
+    && (!mutation.payload || mutation.payload.id !== mutation.documentId
+      || mutation.payload.idempotencyKey !== mutation.documentId
+      || !mutation.payload.receipt || !mutation.payload.order
+      || !Array.isArray(mutation.payload.products) || !mutation.payload.ledgerEntry)) {
+    throw new Error('Réception fournisseur invalide dans la file de synchronisation.');
   }
   if (mutation.entity === 'supplierFinancialOperations'
     && (!mutation.payload || mutation.payload.id !== mutation.documentId
