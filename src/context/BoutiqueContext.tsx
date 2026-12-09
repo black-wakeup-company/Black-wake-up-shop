@@ -600,11 +600,11 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
           setSupplierPayments(nextPayments);
           setSupplierRefunds(nextRefunds);
           setSupplierLedgerEntries(nextLedger);
+          const syncActorUid = auth.currentUser?.uid;
+          if (!syncActorUid) throw new Error('Session Firebase absente pendant la reprise du paiement fournisseur.');
           await syncOutbox.enqueue(buildSupplierFinancialSyncMutation({
             storeId,
-            actorUid: record.operation === 'payment'
-              ? (record.transaction as unknown as SupplierPayment).createdBy
-              : (record.transaction as unknown as SupplierRefund).receivedBy,
+            actorUid: syncActorUid,
             operation: record.operation,
             transaction: record.transaction as unknown as SupplierPayment | SupplierRefund,
             ledgerEntries: record.ledgerEntries as unknown as SupplierLedgerEntry[]
@@ -1280,8 +1280,10 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
       setSupplierPayments(nextPayments);
       setSupplierLedgerEntries(nextLedger);
       if (isTenant && storeId) {
+        const syncActorUid = auth.currentUser?.uid;
+        if (!syncActorUid) throw new Error('Session Firebase absente pendant la synchronisation du paiement fournisseur.');
         await syncOutbox.enqueue(buildSupplierFinancialSyncMutation({
-          storeId, actorUid: activeCashier.id, operation: 'payment',
+          storeId, actorUid: syncActorUid, operation: 'payment',
           transaction: plan.payment, ledgerEntries: plan.ledgerEntries
         }));
         requestSyncNow();
@@ -1371,8 +1373,10 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
       setSupplierRefunds(nextRefunds);
       setSupplierLedgerEntries(nextLedger);
       if (isTenant && storeId) {
+        const syncActorUid = auth.currentUser?.uid;
+        if (!syncActorUid) throw new Error('Session Firebase absente pendant la synchronisation du remboursement fournisseur.');
         await syncOutbox.enqueue(buildSupplierFinancialSyncMutation({
-          storeId, actorUid: activeCashier.id, operation: 'refund',
+          storeId, actorUid: syncActorUid, operation: 'refund',
           transaction: plan.refund, ledgerEntries: plan.ledgerEntries
         }));
         requestSyncNow();
