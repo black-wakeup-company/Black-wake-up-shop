@@ -23,7 +23,7 @@ import { mergePurchaseOrderOperations } from '../services/purchaseOrderHydration
 import { buildPurchaseReceiptSyncMutation } from '../services/purchaseReceiptSyncMutation';
 import { mergePurchaseReceiptOperations } from '../services/purchaseReceiptHydration';
 import { storeDataService } from '../services/storeDataService';
-import { buildSaleSyncMutations } from '../services/saleSyncMutations';
+import { buildSaleOperationMutation } from '../services/saleOperationSyncMutation';
 import { createAdminPinVerifier, verifyAdminPin } from '../utils/adminPinCrypto';
 import { migrateCashierPin, verifyCashierPin } from '../utils/cashierPin';
 import { canPerformManagementAction, isEligibleStaffAdministrator, isLastActiveAdministrator, ManagementCapability } from '../utils/accessControl';
@@ -1939,7 +1939,8 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
             totalSpent: customer.totalSpent + newSale.total,
             ordersCount: customer.ordersCount + 1,
             loyaltyPoints: customer.loyaltyPoints + pointsEarned,
-            debtBalance: customer.debtBalance + addedDebt
+            debtBalance: customer.debtBalance + addedDebt,
+            revision: (customer.revision ?? 0) + 1
           };
         })
       : customers;
@@ -1952,7 +1953,19 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
         return null;
       }
       try {
-        const mutations = buildSaleSyncMutations(newSale, { storeId, actorUid });
+        const customerBefore = selectedCustomer
+          ? customers.find(customer => customer.id === selectedCustomer.id)
+          : undefined;
+        const customerAfter = selectedCustomer
+          ? nextCustomers.find(customer => customer.id === selectedCustomer.id)
+          : undefined;
+        if (selectedCustomer && (!customerBefore || !customerAfter)) {
+          throw new Error('La fiche client sélectionnée est introuvable dans les données locales.');
+        }
+        const mutation = buildSaleOperationMutation({
+          storeId, actorUid, sale: newSale, customerBefore, customerAfter
+        });
+        const mutations = [mutation];
         await syncOutbox.commitSale(mutations, {
           syncId,
           storeId,
