@@ -345,6 +345,57 @@ service cloud.firestore {
         allow update, delete: if false;
       }
 
+      match /customerDebtOperations/{operationId} {
+        allow read: if hasRole(storeId, ['owner', 'manager']);
+        allow create: if hasRole(storeId, ['owner', 'manager'])
+          && request.resource.data.keys().hasOnly([
+            'id', 'customerId', 'amount', 'transaction', 'customerBefore',
+            'customerAfter', 'createdAt', 'createdBy'
+          ])
+          && request.resource.data.keys().hasAll([
+            'id', 'customerId', 'amount', 'transaction', 'customerBefore',
+            'customerAfter', 'createdAt', 'createdBy'
+          ])
+          && request.resource.data.id == operationId
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.customerId is string
+          && request.resource.data.customerId.size() > 0
+          && request.resource.data.amount is number
+          && request.resource.data.amount > 0
+          && request.resource.data.createdAt is string
+          && request.resource.data.transaction is map
+          && request.resource.data.transaction.keys().hasOnly([
+            'id', 'customerId', 'amount', 'balanceBefore', 'balanceAfter',
+            'date', 'cashierName', 'createdBy'
+          ])
+          && request.resource.data.transaction.keys().hasAll([
+            'id', 'customerId', 'amount', 'balanceBefore', 'balanceAfter',
+            'date', 'cashierName', 'createdBy'
+          ])
+          && request.resource.data.transaction.id == operationId
+          && request.resource.data.transaction.customerId == request.resource.data.customerId
+          && request.resource.data.transaction.amount == request.resource.data.amount
+          && request.resource.data.transaction.createdBy == request.auth.uid
+          && request.resource.data.transaction.date == request.resource.data.createdAt
+          && request.resource.data.transaction.cashierName is string
+          && request.resource.data.transaction.cashierName.size() > 0
+          && request.resource.data.customerBefore is map
+          && request.resource.data.customerAfter is map
+          && validCustomer(request.resource.data.customerBefore, request.resource.data.customerId)
+          && validCustomer(request.resource.data.customerAfter, request.resource.data.customerId)
+          && request.resource.data.customerBefore.debtBalance >= request.resource.data.amount
+          && request.resource.data.customerAfter.debtBalance
+            == request.resource.data.customerBefore.debtBalance - request.resource.data.amount
+          && request.resource.data.customerAfter.revision
+            == request.resource.data.customerBefore.get('revision', 0) + 1
+          && request.resource.data.customerAfter.createdAt == request.resource.data.customerBefore.createdAt
+          && get(/databases/$(database)/documents/stores/$(storeId)/customers/$(request.resource.data.customerId)).data
+            == request.resource.data.customerBefore
+          && getAfter(/databases/$(database)/documents/stores/$(storeId)/customers/$(request.resource.data.customerId)).data
+            == request.resource.data.customerAfter;
+        allow update, delete: if false;
+      }
+
       match /purchaseReceiptOperations/{operationId} {
         allow read: if hasRole(storeId, ['owner', 'manager']);
         allow create: if hasRole(storeId, ['owner', 'manager'])
