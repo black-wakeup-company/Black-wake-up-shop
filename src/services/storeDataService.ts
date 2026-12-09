@@ -211,6 +211,20 @@ export const storeDataService = {
 
 
 
+  /** Read immutable sale aggregates for idempotent sales/customer hydration. */
+  async listSaleOperations(storeId: string, user?: User): Promise<Record<string, unknown>[]> {
+    requireAuthenticatedUser(user);
+    const snapshot = await getDocs(collection(db, 'stores', requireStoreId(storeId), 'saleOperations'));
+    return snapshot.docs.map(item => {
+      const value = item.data();
+      if (value.id !== item.id || !value.sale || value.sale.syncId !== item.id
+        || !Array.isArray(value.stockMovements)) {
+        throw new Error(`Opération de vente incohérente : ${item.id}.`);
+      }
+      return value;
+    });
+  },
+
   /** Read immutable purchase receipt events for owner/manager hydration. */
   async listPurchaseReceiptOperations(storeId: string, user?: User): Promise<Record<string, unknown>[]> {
     requireAuthenticatedUser(user);
