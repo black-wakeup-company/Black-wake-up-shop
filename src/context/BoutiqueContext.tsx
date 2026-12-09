@@ -123,7 +123,7 @@ interface BoutiqueContextType {
   customers: Customer[];
   addCustomer: (cust: Omit<Customer, 'id' | 'totalSpent' | 'ordersCount' | 'loyaltyPoints' | 'debtBalance' | 'createdAt'>) => Customer;
   updateCustomer: (id: string, cust: Partial<Customer>) => void;
-  settleCustomerDebt: (customerId: string, amount: number) => void;
+  settleCustomerDebt: (customerId: string, amount: number) => Promise<void>;
 
   // Sales
   sales: Sale[];
