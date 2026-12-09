@@ -1019,3 +1019,55 @@ test('purchase order snapshots are append-only and restricted to owner and manag
     ...operation, id: 'forged', order: { ...order, id: 'different' }
   }));
 });
+
+
+test('cashier commits a sale, customer debt and stock movement as one atomic sale operation', async () => {
+  const ownerDb = dbFor(ownerUid);
+  const cashierDb = dbFor(cashierUid);
+  const customerId = 'customer-credit-1';
+  const saleId = 'sale-operation-1';
+  const customerBefore = validCustomer(customerId, {
+    totalSpent: 0, ordersCount: 0, loyaltyPoints: 0, debtBalance: 0, revision: 0
+  });
+  await assertSucceeds(setDoc(doc(ownerDb, 'stores', storeId, 'customers', customerId), customerBefore));
+
+  const customerAfter = {
+    ...customerBefore, totalSpent: 10, ordersCount: 1, loyaltyPoints: 2,
+    debtBalance: 10, revision: 1
+  };
+  const sale = validSale(saleId, {
+    customerId, customerName: 'Client test', paymentMethod: 'credit',
+    amountReceived: 0
+  });
+  const movement = {
+    id: 'sale-sale-operation-1-p1', productId: 'p1', quantityDelta: -1,
+    reason: 'sale', referenceId: saleId,
+    createdAt: sale.date, createdBy: cashierUid
+  };
+  const operation = {
+    id: saleId, sale, customerBefore, customerAfter,
+    stockMovements: [movement], createdAt: sale.date, createdBy: cashierUid
+  };
+
+  await assertSucceeds(runTransaction(cashierDb, async transaction => {
+    transaction.update(doc(cashierDb, 'stores', storeId, 'customers', customerId), customerAfter);
+    transaction.set(doc(cashierDb, 'stores', storeId, 'sales', saleId), sale);
+    transaction.set(doc(cashierDb, 'stores', storeId, 'stockMovements', movement.id), movement);
+    transaction.set(doc(cashierDb, 'stores', storeId, 'saleOperations', saleId), operation);
+  }));
+});
+
+test('sale operation marker cannot be created without the matching sale document', async () => {
+  const cashierDb = dbFor(cashierUid);
+  const saleId = 'sale-operation-orphan';
+  const movement = {
+    id: 'sale-sale-operation-orphan-p1', productId: 'p1', quantityDelta: -1,
+    reason: 'sale', referenceId: saleId,
+    createdAt: new Date().toISOString(), createdBy: cashierUid
+  };
+  const sale = validSale(saleId);
+  await assertFails(setDoc(doc(cashierDb, 'stores', storeId, 'saleOperations', saleId), {
+    id: saleId, sale, stockMovements: [movement],
+    createdAt: sale.date, createdBy: cashierUid
+  }));
+});
