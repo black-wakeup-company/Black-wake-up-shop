@@ -574,6 +574,33 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
           setSupplierLedgerEntries(nextLedger);
           await purchaseReceiptJournal.complete(storeId, record.idempotencyKey);
         }
+
+        // Replay supplier payments/refunds and their ledger rows as one recoverable local unit.
+        const supplierRecords = await supplierFinancialJournal.listPending(storeId);
+        for (const record of supplierRecords) {
+          if (cancelled) return;
+          const currentPayments = JSON.parse(localStorage.getItem(storageKey('SUPPLIER_PAYMENTS')) || '[]') as SupplierPayment[];
+          const currentRefunds = JSON.parse(localStorage.getItem(storageKey('SUPPLIER_REFUNDS')) || '[]') as SupplierRefund[];
+          const currentLedger = JSON.parse(localStorage.getItem(storageKey('SUPPLIER_LEDGER')) || '[]') as SupplierLedgerEntry[];
+          const transactionId = record.idempotencyKey;
+          const nextPayments = record.operation === 'payment'
+            ? [record.transaction as unknown as SupplierPayment, ...currentPayments.filter(item => item.id !== transactionId)]
+            : currentPayments;
+          const nextRefunds = record.operation === 'refund'
+            ? [record.transaction as unknown as SupplierRefund, ...currentRefunds.filter(item => item.id !== transactionId)]
+            : currentRefunds;
+          const nextLedger = [
+            ...currentLedger.filter(item => !record.ledgerEntries.some(entry => entry.id === item.id)),
+            ...record.ledgerEntries as unknown as SupplierLedgerEntry[]
+          ];
+          localStorage.setItem(storageKey('SUPPLIER_PAYMENTS'), JSON.stringify(nextPayments));
+          localStorage.setItem(storageKey('SUPPLIER_REFUNDS'), JSON.stringify(nextRefunds));
+          localStorage.setItem(storageKey('SUPPLIER_LEDGER'), JSON.stringify(nextLedger));
+          setSupplierPayments(nextPayments);
+          setSupplierRefunds(nextRefunds);
+          setSupplierLedgerEntries(nextLedger);
+          await supplierFinancialJournal.complete(storeId, record.idempotencyKey);
+        }
         if (!cancelled) setSaleRecoveryReady(true);
       } catch (error) {
         console.error('Sale journal recovery failed', error);
@@ -618,6 +645,32 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
           setPurchaseReceipts(nextReceipts);
           setSupplierLedgerEntries(nextLedger);
           await purchaseReceiptJournal.complete('local-workspace', record.idempotencyKey);
+        }
+
+        const supplierRecords = await supplierFinancialJournal.listPending('local-workspace');
+        for (const record of supplierRecords) {
+          if (cancelled) return;
+          const currentPayments = JSON.parse(localStorage.getItem(storageKey('SUPPLIER_PAYMENTS')) || '[]') as SupplierPayment[];
+          const currentRefunds = JSON.parse(localStorage.getItem(storageKey('SUPPLIER_REFUNDS')) || '[]') as SupplierRefund[];
+          const currentLedger = JSON.parse(localStorage.getItem(storageKey('SUPPLIER_LEDGER')) || '[]') as SupplierLedgerEntry[];
+          const transactionId = record.idempotencyKey;
+          const nextPayments = record.operation === 'payment'
+            ? [record.transaction as unknown as SupplierPayment, ...currentPayments.filter(item => item.id !== transactionId)]
+            : currentPayments;
+          const nextRefunds = record.operation === 'refund'
+            ? [record.transaction as unknown as SupplierRefund, ...currentRefunds.filter(item => item.id !== transactionId)]
+            : currentRefunds;
+          const nextLedger = [
+            ...currentLedger.filter(item => !record.ledgerEntries.some(entry => entry.id === item.id)),
+            ...record.ledgerEntries as unknown as SupplierLedgerEntry[]
+          ];
+          localStorage.setItem(storageKey('SUPPLIER_PAYMENTS'), JSON.stringify(nextPayments));
+          localStorage.setItem(storageKey('SUPPLIER_REFUNDS'), JSON.stringify(nextRefunds));
+          localStorage.setItem(storageKey('SUPPLIER_LEDGER'), JSON.stringify(nextLedger));
+          setSupplierPayments(nextPayments);
+          setSupplierRefunds(nextRefunds);
+          setSupplierLedgerEntries(nextLedger);
+          await supplierFinancialJournal.complete('local-workspace', record.idempotencyKey);
         }
         if (!cancelled) setSaleRecoveryReady(true);
       } catch (error) {
