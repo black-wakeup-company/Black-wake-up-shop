@@ -20,6 +20,8 @@ import { buildSupplierFinancialSyncMutation } from '../services/supplierFinancia
 import { mergeSupplierFinancialOperations } from '../services/supplierFinancialHydration';
 import { buildPurchaseOrderSyncMutation } from '../services/purchaseOrderSyncMutation';
 import { mergePurchaseOrderOperations } from '../services/purchaseOrderHydration';
+import { buildPurchaseReceiptSyncMutation } from '../services/purchaseReceiptSyncMutation';
+import { mergePurchaseReceiptOperations } from '../services/purchaseReceiptHydration';
 import { storeDataService } from '../services/storeDataService';
 import { buildSaleSyncMutations } from '../services/saleSyncMutations';
 import { createAdminPinVerifier, verifyAdminPin } from '../utils/adminPinCrypto';
@@ -577,6 +579,14 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
           setPurchaseOrders(nextOrders);
           setPurchaseReceipts(nextReceipts);
           setSupplierLedgerEntries(nextLedger);
+          const receiptActorUid = auth.currentUser?.uid;
+          if (!receiptActorUid) throw new Error('Session Firebase absente pendant la reprise de la réception fournisseur.');
+          await syncOutbox.enqueue(buildPurchaseReceiptSyncMutation({
+            storeId, actorUid: receiptActorUid,
+            receipt: recoveredReceipt, order: recoveredOrder,
+            products: recoveredProducts, ledgerEntry: recoveredLedgerEntry
+          }));
+          requestSyncNow();
           await purchaseReceiptJournal.complete(storeId, record.idempotencyKey);
         }
 
@@ -629,6 +639,47 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
     return () => { cancelled = true; };
   }, [isTenant, storeId]);
 
+
+  // Hydrate immutable receipt events. Each event is merged idempotently with stock revisions.
+  useEffect(() => {
+    if (!isTenant || !storeId || !saleRecoveryReady) return;
+    let cancelled = false;
+    let inFlight = false;
+    const hydratePurchaseReceipts = async () => {
+      if (cancelled || inFlight) return;
+      const user = auth.currentUser;
+      if (!user || !user.emailVerified) return;
+      inFlight = true;
+      try {
+        const database = getFirestore(auth.app);
+        const membershipSnapshot = await getDoc(doc(database, 'stores', storeId, 'members', user.uid));
+        if (!membershipSnapshot.exists()) return;
+        const membership = membershipSnapshot.data();
+        if (membership.active !== true || !['owner', 'manager'].includes(String(membership.role))) return;
+        const remote = await storeDataService.listPurchaseReceiptOperations(storeId, user);
+        if (cancelled || auth.currentUser?.uid !== user.uid) return;
+        const merged = mergePurchaseReceiptOperations({
+          products: JSON.parse(localStorage.getItem(storageKey('PRODUCTS')) || '[]') as Product[],
+          orders: JSON.parse(localStorage.getItem(storageKey('PURCHASE_ORDERS')) || '[]') as PurchaseOrder[],
+          receipts: JSON.parse(localStorage.getItem(storageKey('PURCHASE_RECEIPTS')) || '[]') as PurchaseReceipt[],
+          ledger: JSON.parse(localStorage.getItem(storageKey('SUPPLIER_LEDGER')) || '[]') as SupplierLedgerEntry[]
+        }, remote);
+        if (cancelled || auth.currentUser?.uid !== user.uid) return;
+        localStorage.setItem(storageKey('PRODUCTS'), JSON.stringify(merged.products));
+        localStorage.setItem(storageKey('PURCHASE_ORDERS'), JSON.stringify(merged.orders));
+        localStorage.setItem(storageKey('PURCHASE_RECEIPTS'), JSON.stringify(merged.receipts));
+        localStorage.setItem(storageKey('SUPPLIER_LEDGER'), JSON.stringify(merged.ledger));
+        setProducts(merged.products); setPurchaseOrders(merged.orders);
+        setPurchaseReceipts(merged.receipts); setSupplierLedgerEntries(merged.ledger);
+      } catch (error) {
+        console.warn('Purchase receipt cloud hydration deferred; local data preserved.', error);
+        if (!cancelled) showToast('Réceptions fournisseurs distantes indisponibles ou en conflit : les données locales sont conservées.', 'warning');
+      } finally { inFlight = false; }
+    };
+    void hydratePurchaseReceipts();
+    window.addEventListener('online', hydratePurchaseReceipts);
+    return () => { cancelled = true; window.removeEventListener('online', hydratePurchaseReceipts); };
+  }, [isTenant, storeId, saleRecoveryReady]);
 
   // Read immutable supplier financial aggregates from the cloud after local journals
   // have been replayed. Local-only records are preserved; conflicting identities
@@ -1576,7 +1627,22 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
       setPurchaseOrders(nextOrders);
       setPurchaseReceipts(nextReceipts);
       setSupplierLedgerEntries(nextLedger);
-      await purchaseReceiptJournal.complete(journalStoreId, idempotencyKey);
+      if (isTenant && storeId && auth.currentUser?.uid) {
+        try {
+          await syncOutbox.enqueue(buildPurchaseReceiptSyncMutation({
+            storeId, actorUid: auth.currentUser.uid,
+            receipt: plan.receipt, order: plan.order,
+            products: plan.products, ledgerEntry: plan.ledgerEntry
+          }));
+          requestSyncNow();
+          await purchaseReceiptJournal.complete(journalStoreId, idempotencyKey);
+        } catch (syncError) {
+          console.warn('Purchase receipt cloud enqueue deferred; recovery journal retained.', syncError);
+          showToast('Réception enregistrée localement. Sa synchronisation sera reprise automatiquement.', 'warning');
+        }
+      } else {
+        await purchaseReceiptJournal.complete(journalStoreId, idempotencyKey);
+      }
       showToast(
         `Réception enregistrée : ${plan.receipt.items.reduce((sum, item) => sum + item.quantityReceived, 0)} unité(s). Dette fournisseur : ${formatMoneyFC(plan.totalFC)}.`,
         'success'
