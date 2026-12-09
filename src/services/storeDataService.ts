@@ -18,8 +18,7 @@ import type {
   CashSession,
   Supplier,
   BoutiqueSettings,
-  StockMovement,
-  PurchaseOrder
+  StockMovement
 } from '../types/boutique';
 
 const db = getFirestore(auth.app);
