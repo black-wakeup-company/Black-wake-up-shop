@@ -24,6 +24,7 @@ import { buildPurchaseReceiptSyncMutation } from '../services/purchaseReceiptSyn
 import { mergePurchaseReceiptOperations } from '../services/purchaseReceiptHydration';
 import { storeDataService } from '../services/storeDataService';
 import { buildSaleOperationMutation } from '../services/saleOperationSyncMutation';
+import { mergeSaleOperations } from '../services/saleOperationHydration';
 import { createAdminPinVerifier, verifyAdminPin } from '../utils/adminPinCrypto';
 import { migrateCashierPin, verifyCashierPin } from '../utils/cashierPin';
 import { canPerformManagementAction, isEligibleStaffAdministrator, isLastActiveAdministrator, ManagementCapability } from '../utils/accessControl';
@@ -679,6 +680,46 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
     void hydratePurchaseReceipts();
     window.addEventListener('online', hydratePurchaseReceipts);
     return () => { cancelled = true; window.removeEventListener('online', hydratePurchaseReceipts); };
+  }, [isTenant, storeId, saleRecoveryReady]);
+
+  // Hydrate atomic sale events so remote sales and customer balances converge on every device.
+  useEffect(() => {
+    if (!isTenant || !storeId || !saleRecoveryReady) return;
+    let cancelled = false;
+    let inFlight = false;
+    const hydrateSales = async () => {
+      if (cancelled || inFlight) return;
+      const user = auth.currentUser;
+      if (!user || !user.emailVerified) return;
+      inFlight = true;
+      try {
+        const remote = await storeDataService.listSaleOperations(storeId, user);
+        if (cancelled || auth.currentUser?.uid !== user.uid) return;
+        const merged = mergeSaleOperations({
+          sales: JSON.parse(localStorage.getItem(storageKey('SALES')) || '[]') as Sale[],
+          customers: JSON.parse(localStorage.getItem(storageKey('CUSTOMERS')) || '[]') as Customer[]
+        }, remote);
+        if (cancelled || auth.currentUser?.uid !== user.uid) return;
+        localStorage.setItem(storageKey('SALES'), JSON.stringify(merged.sales));
+        localStorage.setItem(storageKey('CUSTOMERS'), JSON.stringify(merged.customers));
+        setSales(merged.sales);
+        setCustomers(merged.customers);
+      } catch (error) {
+        console.warn('Sale operation cloud hydration deferred; local data preserved.', error);
+        if (!cancelled) showToast(
+          'Ventes ou soldes clients distants incohérents : les données locales sont conservées.',
+          'warning'
+        );
+      } finally {
+        inFlight = false;
+      }
+    };
+    void hydrateSales();
+    window.addEventListener('online', hydrateSales);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('online', hydrateSales);
+    };
   }, [isTenant, storeId, saleRecoveryReady]);
 
   // Read immutable supplier financial aggregates from the cloud after local journals
