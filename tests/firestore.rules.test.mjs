@@ -912,6 +912,39 @@ test('supplier financial aggregates are immutable and restricted to the boutique
 });
 
 
+test('purchase receipt events are append-only and restricted to owner and manager', async () => {
+  const ownerDb = dbFor(ownerUid);
+  const managerDb = dbFor(managerUid);
+  const cashierDb = dbFor(cashierUid);
+  const receipt = {
+    id: 'receipt-rule-1', idempotencyKey: 'purchase-receipt:po-rule:one',
+    purchaseOrderId: 'po-rule', supplierId: 'supplier-1',
+    receivedAt: new Date().toISOString(), items: [{ productId: 'p1', quantityReceived: 2 }]
+  };
+  const order = { id: 'po-rule', supplierId: 'supplier-1', status: 'partially_received' };
+  const operation = {
+    id: receipt.idempotencyKey, idempotencyKey: receipt.idempotencyKey,
+    receipt, order, products: [{ id: 'p1', stockQuantity: 12, revision: 2 }],
+    ledgerEntry: { id: 'goods-received:receipt-rule-1', sourceId: receipt.id, supplierId: 'supplier-1' },
+    createdAt: receipt.receivedAt, createdBy: ownerUid
+  };
+  const ownerRef = doc(ownerDb, 'stores', storeId, 'purchaseReceiptOperations', operation.id);
+  await assertSucceeds(setDoc(ownerRef, operation));
+  await assertSucceeds(getDoc(ownerRef));
+  await assertFails(updateDoc(ownerRef, { createdAt: new Date().toISOString() }));
+  await assertFails(deleteDoc(ownerRef));
+  const managerOperation = { ...operation, id: 'purchase-receipt:po-rule:manager',
+    idempotencyKey: 'purchase-receipt:po-rule:manager',
+    receipt: { ...receipt, idempotencyKey: 'purchase-receipt:po-rule:manager' }, createdBy: managerUid };
+  await assertSucceeds(setDoc(doc(managerDb, 'stores', storeId, 'purchaseReceiptOperations', managerOperation.id), managerOperation));
+  const cashierOperation = { ...operation, id: 'purchase-receipt:po-rule:cashier',
+    idempotencyKey: 'purchase-receipt:po-rule:cashier',
+    receipt: { ...receipt, idempotencyKey: 'purchase-receipt:po-rule:cashier' }, createdBy: cashierUid };
+  await assertFails(setDoc(doc(cashierDb, 'stores', storeId, 'purchaseReceiptOperations', cashierOperation.id), cashierOperation));
+  await assertFails(getDoc(doc(cashierDb, 'stores', storeId, 'purchaseReceiptOperations', operation.id)));
+  await assertFails(getDoc(doc(ownerDb, 'stores', otherOwnerUid, 'purchaseReceiptOperations', operation.id)));
+});
+
 test('purchase order snapshots are append-only and restricted to owner and manager', async () => {
   const ownerDb = dbFor(ownerUid);
   const managerDb = dbFor(managerUid);
