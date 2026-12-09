@@ -910,3 +910,32 @@ test('supplier financial aggregates are immutable and restricted to the boutique
     ...operation, id: 'forged', transaction: { ...operation.transaction, id: 'different-id' }
   }));
 });
+
+
+test('purchase order snapshots are append-only and restricted to owner and manager', async () => {
+  const ownerDb = dbFor(ownerUid);
+  const managerDb = dbFor(managerUid);
+  const cashierDb = dbFor(cashierUid);
+  const order = {
+    id: 'PO-rule-1', supplierId: 'supplier-1', supplierName: 'Supplier',
+    orderDate: new Date().toISOString(), status: 'ordered', currency: 'USD',
+    exchangeRateUsed: 2800,
+    items: [{ productId: 'p1', productName: 'Product', sku: 'P1', unit: 'piece',
+      orderedQuantity: 2, receivedQuantity: 0, unitCost: 10, lineTotal: 20 }],
+    subtotal: 20, total: 20, createdAt: new Date().toISOString(), createdBy: 'cashier-local'
+  };
+  const operation = { id: order.id, order, createdAt: new Date().toISOString(), createdBy: ownerUid };
+  const ownerRef = doc(ownerDb, 'stores', storeId, 'purchaseOrderOperations', order.id);
+  await assertSucceeds(setDoc(ownerRef, operation));
+  await assertSucceeds(getDoc(ownerRef));
+  await assertFails(updateDoc(ownerRef, { createdAt: new Date().toISOString() }));
+  await assertFails(deleteDoc(ownerRef));
+  const managerOperation = { ...operation, id: 'PO-rule-manager', order: { ...order, id: 'PO-rule-manager' }, createdBy: managerUid };
+  await assertSucceeds(setDoc(doc(managerDb, 'stores', storeId, 'purchaseOrderOperations', managerOperation.id), managerOperation));
+  const cashierOperation = { ...operation, id: 'PO-rule-cashier', order: { ...order, id: 'PO-rule-cashier' }, createdBy: cashierUid };
+  await assertFails(setDoc(doc(cashierDb, 'stores', storeId, 'purchaseOrderOperations', cashierOperation.id), cashierOperation));
+  await assertFails(getDoc(doc(cashierDb, 'stores', storeId, 'purchaseOrderOperations', order.id)));
+  await assertFails(setDoc(doc(ownerDb, 'stores', storeId, 'purchaseOrderOperations', 'forged'), {
+    ...operation, id: 'forged', order: { ...order, id: 'different' }
+  }));
+});
