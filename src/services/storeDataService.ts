@@ -211,6 +211,19 @@ export const storeDataService = {
 
 
 
+  /** Read immutable purchase receipt events for owner/manager hydration. */
+  async listPurchaseReceiptOperations(storeId: string, user?: User): Promise<Record<string, unknown>[]> {
+    requireAuthenticatedUser(user);
+    const snapshot = await getDocs(collection(db, 'stores', requireStoreId(storeId), 'purchaseReceiptOperations'));
+    return snapshot.docs.map(item => {
+      const value = item.data();
+      if (value.id !== item.id || value.idempotencyKey !== item.id) {
+        throw new Error(`Réception fournisseur incohérente : ${item.id}.`);
+      }
+      return value;
+    });
+  },
+
   /** Read immutable purchase-order creation snapshots for owner/manager hydration. */
   async listPurchaseOrderOperations(storeId: string, user?: User): Promise<Record<string, unknown>[]> {
     requireAuthenticatedUser(user);
