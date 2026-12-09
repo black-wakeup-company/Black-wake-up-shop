@@ -68,22 +68,7 @@ const validatePayload = (
       || after.revision !== Number(before.revision ?? 0) + 1) {
       throw new Error('Agrégat de règlement de dette client invalide.');
     }
-    const operationRef = doc(database, 'stores', mutation.storeId, 'customerDebtOperations', mutation.documentId);
-    const customerRef = doc(database, 'stores', mutation.storeId, 'customers', payload.customerId);
-    await runTransaction(database, async transactionDb => {
-      const operationSnapshot = await transactionDb.get(operationRef);
-      if (operationSnapshot.exists()) {
-        if (samePayload(operationSnapshot.data(), payload)) return;
-        throw new Error('Conflit : ce règlement client existe déjà avec un autre contenu.');
-      }
-      const customerSnapshot = await transactionDb.get(customerRef);
-      if (!customerSnapshot.exists() || !samePayload(customerSnapshot.data(), before)) {
-        throw new Error('Conflit de révision : la fiche client a changé depuis la préparation du règlement.');
-      }
-      transactionDb.set(customerRef, after);
-      transactionDb.set(operationRef, payload);
-    });
-    return;
+    return payload;
   }
 
   if (mutation.entity === 'saleOperations') {
@@ -242,6 +227,28 @@ export const createFirebaseSyncAdapter = (database: Firestore = db): SyncAdapter
       throw new Error(
         'Synchronisation bloquée : seules les créations et les modifications versionnées de produits, clients et fournisseurs sont autorisées.'
       );
+    }
+
+    if (mutation.entity === 'customerDebtOperations') {
+      const aggregate = validatePayload(mutation, actor);
+      const before = aggregate.customerBefore as Record<string, unknown>;
+      const after = aggregate.customerAfter as Record<string, unknown>;
+      const operationRef = doc(database, 'stores', mutation.storeId, 'customerDebtOperations', mutation.documentId);
+      const customerRef = doc(database, 'stores', mutation.storeId, 'customers', String(aggregate.customerId));
+      await runTransaction(database, async transactionDb => {
+        const operationSnapshot = await transactionDb.get(operationRef);
+        if (operationSnapshot.exists()) {
+          if (samePayload(operationSnapshot.data(), aggregate)) return;
+          throw new Error('Conflit : ce règlement client existe déjà avec un autre contenu.');
+        }
+        const customerSnapshot = await transactionDb.get(customerRef);
+        if (!customerSnapshot.exists() || !samePayload(customerSnapshot.data(), before)) {
+          throw new Error('Conflit de révision : la fiche client a changé depuis la préparation du règlement.');
+        }
+        transactionDb.set(customerRef, after);
+        transactionDb.set(operationRef, aggregate);
+      });
+      return;
     }
 
     if (mutation.entity === 'saleOperations') {
