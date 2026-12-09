@@ -277,7 +277,8 @@ service cloud.firestore {
                 'id', 'supplierId', 'date', 'type', 'amount', 'currency',
                 'exchangeRateUsed', 'amountFC', 'paymentMethod', 'allocations', 'createdBy'
               ])
-              && request.resource.data.transaction.createdBy == request.auth.uid
+              && request.resource.data.transaction.createdBy is string
+              && request.resource.data.transaction.createdBy.size() > 0
               && request.resource.data.transaction.type in ['advance', 'payment'])
             || (request.resource.data.operation == 'refund'
               && request.resource.data.transaction.keys().hasOnly([
@@ -289,7 +290,8 @@ service cloud.firestore {
                 'id', 'supplierId', 'date', 'amount', 'currency',
                 'exchangeRateUsed', 'amountFC', 'paymentMethod', 'allocations', 'receivedBy'
               ])
-              && request.resource.data.transaction.receivedBy == request.auth.uid)
+              && request.resource.data.transaction.receivedBy is string
+              && request.resource.data.transaction.receivedBy.size() > 0)
           )
           && request.resource.data.transaction.amount is number
           && request.resource.data.transaction.amount > 0
