@@ -1841,6 +1841,11 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
       return null;
     }
 
+    if (paymentMethod === 'credit' && !selectedCustomer) {
+      showToast('Une vente à crédit doit obligatoirement être associée à un client enregistré.', 'warning');
+      return null;
+    }
+
     let rawSubtotal = 0;
     const saleItems = cart.map((item) => {
       const unitPrice = item.customPrice ?? item.product.salePrice;
