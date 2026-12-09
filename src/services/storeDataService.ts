@@ -18,7 +18,8 @@ import type {
   CashSession,
   Supplier,
   BoutiqueSettings,
-  StockMovement
+  StockMovement,
+  PurchaseOrder
 } from '../types/boutique';
 
 const db = getFirestore(auth.app);
@@ -209,6 +210,18 @@ export const storeDataService = {
     await setDoc(doc(db, 'stores', requireStoreId(storeId), 'stockMovements', id), movement);
   },
 
+
+
+  /** Read immutable purchase-order creation snapshots for owner/manager hydration. */
+  async listPurchaseOrderOperations(storeId: string, user?: User): Promise<Record<string, unknown>[]> {
+    requireAuthenticatedUser(user);
+    const snapshot = await getDocs(collection(db, 'stores', requireStoreId(storeId), 'purchaseOrderOperations'));
+    return snapshot.docs.map((item) => {
+      const value = item.data();
+      if (value.id !== item.id) throw new Error(`Commande fournisseur incohérente : ${item.id}.`);
+      return value;
+    });
+  },
 
   /**
    * Read immutable supplier payment/refund aggregates. Firestore rules restrict
