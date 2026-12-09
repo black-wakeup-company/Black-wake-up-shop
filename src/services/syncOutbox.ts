@@ -1,6 +1,6 @@
 import type { StoreCollection } from './storeDataService';
 
-export type SyncEntity = StoreCollection | 'stockMovements' | 'settings';
+export type SyncEntity = StoreCollection | 'stockMovements' | 'settings' | 'supplierFinancialOperations';
 export type SyncOperation = 'create' | 'update' | 'delete';
 
 export interface PendingSyncMutation {
@@ -84,10 +84,11 @@ const validateMutation = (mutation: PendingSyncMutation): void => {
   if (!['create', 'update', 'delete'].includes(mutation.operation)) {
     throw new Error('Opération de synchronisation invalide.');
   }
-  if (!['products', 'customers', 'suppliers', 'sales', 'expenses', 'cashSessions', 'stockMovements', 'settings'].includes(mutation.entity)) {
+  if (!['products', 'customers', 'suppliers', 'sales', 'expenses', 'cashSessions', 'stockMovements', 'settings', 'supplierFinancialOperations'].includes(mutation.entity)) {
     throw new Error('Type de donnée à synchroniser invalide.');
   }
   if ((mutation.entity === 'stockMovements' && mutation.operation !== 'create')
+    || (mutation.entity === 'supplierFinancialOperations' && mutation.operation !== 'create')
     || (mutation.entity === 'settings' && mutation.operation === 'delete')) {
     throw new Error('Cette opération est interdite pour ce type de donnée.');
   }
@@ -129,6 +130,11 @@ const validateMutation = (mutation: PendingSyncMutation): void => {
     if (payloadDocumentId !== mutation.documentId) {
       throw new Error('Le document ciblé ne correspond pas à son identifiant dans le contenu.');
     }
+  }
+  if (mutation.entity === 'supplierFinancialOperations'
+    && (!mutation.payload || mutation.payload.id !== mutation.documentId
+      || !['payment', 'refund'].includes(String(mutation.payload.operation)))) {
+    throw new Error('Opération financière fournisseur invalide dans la file de synchronisation.');
   }
   if (mutation.entity === 'settings' && mutation.documentId !== 'main') {
     throw new Error('Les paramètres de boutique doivent cibler le document principal.');
