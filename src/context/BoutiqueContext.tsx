@@ -10,6 +10,7 @@ import { createFirebaseSyncAdapter } from '../services/firebaseSyncAdapter';
 import { requestSyncNow, startSyncNetworkMonitor } from '../services/syncNetworkMonitor';
 import { syncOutbox } from '../services/syncOutbox';
 import { purchaseReceiptJournal } from '../services/purchaseReceiptJournal';
+import { supplierFinancialJournal } from '../services/supplierFinancialJournal';
 import { planPurchaseReceipt } from '../services/purchaseReceiptPlanner';
 import { planPurchaseOrder, PurchaseOrderLineInput } from '../services/purchaseOrderPlanner';
 import { planSupplierPayment } from '../services/supplierPaymentPlanner';
@@ -144,8 +145,8 @@ interface BoutiqueContextType {
   purchaseReceipts: PurchaseReceipt[];
   receivePurchaseOrder: (input: { orderId: string; quantities: Record<string, number>; notes?: string }) => Promise<PurchaseReceipt | null>;
   supplierPayments: SupplierPayment[];
-  recordSupplierPayment: (input: { supplierId: string; amount: number; currency: TransactionCurrency; paymentMethod: SupplierPaymentMethod; allocations: SupplierTransactionAllocation[]; reference?: string; notes?: string }) => SupplierPayment | null;
-  recordSupplierRefund: (input: { supplierId: string; amount: number; currency: TransactionCurrency; paymentMethod: SupplierPaymentMethod; allocations: SupplierTransactionAllocation[]; relatedPaymentId?: string; reference?: string; reason?: string; notes?: string }) => SupplierRefund | null;
+  recordSupplierPayment: (input: { supplierId: string; amount: number; currency: TransactionCurrency; paymentMethod: SupplierPaymentMethod; allocations: SupplierTransactionAllocation[]; reference?: string; notes?: string }) => Promise<SupplierPayment | null>;
+  recordSupplierRefund: (input: { supplierId: string; amount: number; currency: TransactionCurrency; paymentMethod: SupplierPaymentMethod; allocations: SupplierTransactionAllocation[]; relatedPaymentId?: string; reference?: string; reason?: string; notes?: string }) => Promise<SupplierRefund | null>;
   supplierRefunds: SupplierRefund[];
   supplierLedgerEntries: SupplierLedgerEntry[];
 
@@ -1156,7 +1157,7 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
     }
   };
 
-  const recordSupplierPayment = (input: {
+  const recordSupplierPayment = async (input: {
     supplierId: string;
     amount: number;
     currency: TransactionCurrency;
@@ -1199,10 +1200,20 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
       });
       const nextPayments = [plan.payment, ...supplierPayments];
       const nextLedger = [...supplierLedgerEntries, ...plan.ledgerEntries];
+      const journalStoreId = storeId || 'local-workspace';
+      await supplierFinancialJournal.commit({
+        idempotencyKey: plan.payment.id,
+        storeId: journalStoreId,
+        operation: 'payment',
+        createdAt: plan.payment.date,
+        transaction: plan.payment as unknown as Record<string, unknown>,
+        ledgerEntries: plan.ledgerEntries as unknown as Record<string, unknown>[]
+      });
       localStorage.setItem(storageKey('SUPPLIER_PAYMENTS'), JSON.stringify(nextPayments));
       localStorage.setItem(storageKey('SUPPLIER_LEDGER'), JSON.stringify(nextLedger));
       setSupplierPayments(nextPayments);
       setSupplierLedgerEntries(nextLedger);
+      await supplierFinancialJournal.complete(journalStoreId, plan.payment.id);
       showToast(`Paiement fournisseur enregistré : ${formatMoneyFC(plan.amountFC)}.`, 'success');
       if (plan.unallocatedCreditFC > 0) {
         showToast(`Avance non affectée : ${formatMoneyFC(plan.unallocatedCreditFC)}.`, 'info');
@@ -1217,7 +1228,7 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
     }
   };
 
-  const recordSupplierRefund = (input: {
+  const recordSupplierRefund = async (input: {
     supplierId: string;
     amount: number;
     currency: TransactionCurrency;
@@ -1262,10 +1273,20 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
       });
       const nextRefunds = [plan.refund, ...supplierRefunds];
       const nextLedger = [...supplierLedgerEntries, ...plan.ledgerEntries];
+      const journalStoreId = storeId || 'local-workspace';
+      await supplierFinancialJournal.commit({
+        idempotencyKey: plan.refund.id,
+        storeId: journalStoreId,
+        operation: 'refund',
+        createdAt: plan.refund.date,
+        transaction: plan.refund as unknown as Record<string, unknown>,
+        ledgerEntries: plan.ledgerEntries as unknown as Record<string, unknown>[]
+      });
       localStorage.setItem(storageKey('SUPPLIER_REFUNDS'), JSON.stringify(nextRefunds));
       localStorage.setItem(storageKey('SUPPLIER_LEDGER'), JSON.stringify(nextLedger));
       setSupplierRefunds(nextRefunds);
       setSupplierLedgerEntries(nextLedger);
+      await supplierFinancialJournal.complete(journalStoreId, plan.refund.id);
       showToast(`Remboursement fournisseur enregistré : ${formatMoneyFC(plan.amountFC)}.`, 'success');
       if (isTenant) {
         showToast('Remboursement conservé sur cet appareil. La synchronisation cloud des opérations fournisseurs reste à développer.', 'warning');
