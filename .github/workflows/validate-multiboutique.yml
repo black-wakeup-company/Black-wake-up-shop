@@ -76,6 +76,12 @@ jobs:
       - name: Supplier financial hydration tests
         run: npm run test:supplier-financial-hydration
 
+      - name: Customer debt sync mutation tests
+        run: npm run test:customer-debt-sync
+
+      - name: Customer debt hydration tests
+        run: npm run test:customer-debt-hydration
+
       - name: Purchase receipt planner tests
         run: npm run test:purchase-receipt
 
