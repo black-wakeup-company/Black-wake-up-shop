@@ -340,7 +340,8 @@ export const SuppliersView: React.FC = () => {
             <div className="flex flex-col-reverse gap-2 border-t border-slate-100 pt-4 sm:flex-row sm:justify-end"><button type="button" onClick={() => setRefundSupplierId(null)} className="rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-bold text-slate-600">Annuler</button><button type="submit" disabled={!Number(refundAmount) || Number(refundAmount)<=0 || refundOrders.every(order => outstandingForRefund(order.id)<=0)} className="rounded-xl bg-indigo-600 px-5 py-2.5 text-xs font-bold text-white disabled:opacity-50">Enregistrer le remboursement</button></div>
           </form>
         </div>
-      </div>
+      </div>}
+
             {orderModalOpen && <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-950/60 p-3 backdrop-blur-sm sm:items-center sm:p-4">
         <div className="my-auto w-full max-w-3xl rounded-2xl bg-white p-5 shadow-2xl sm:p-6">
           <div className="mb-4 flex items-start justify-between gap-3">
