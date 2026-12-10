@@ -92,6 +92,30 @@ const validatePayload = (
       }
       seen.add(movement.id);
     }
+    const productBefore = payload.productsBefore as Record<string, Record<string, unknown>> | undefined;
+    const productAfter = payload.productsAfter as Record<string, Record<string, unknown>> | undefined;
+    const stockDeltas = payload.stockDeltas as Record<string, number> | undefined;
+    if (!productBefore || !productAfter || !stockDeltas
+      || Object.keys(productBefore).length !== movements.length
+      || Object.keys(productAfter).length !== movements.length
+      || Object.keys(stockDeltas).length !== movements.length) {
+      throw new Error('Instantanés de stock manquants dans le remboursement.');
+    }
+    const movementByProduct = new Map(movements.map(item => [String(item.productId), item]));
+    for (const productId of Object.keys(productBefore)) {
+      const beforeProduct = productBefore[productId];
+      const afterProduct = productAfter[productId];
+      const delta = stockDeltas[productId];
+      const movement = movementByProduct.get(productId);
+      if (!beforeProduct || !afterProduct || beforeProduct.id !== productId || afterProduct.id !== productId
+        || !movement || movement.quantityDelta !== delta || delta <= 0
+        || !Number.isSafeInteger(beforeProduct.stockQuantity)
+        || afterProduct.stockQuantity !== Number(beforeProduct.stockQuantity) + delta
+        || afterProduct.revision !== Number(beforeProduct.revision ?? 0) + 1
+        || afterProduct.lastStockOperationId !== mutation.documentId) {
+        throw new Error('Instantané de stock incohérent dans le remboursement.');
+      }
+    }
     return payload;
   }
 
@@ -148,6 +172,31 @@ const validatePayload = (
         throw new Error('Mouvement de stock invalide dans l’agrégat de vente.');
       }
       seenMovements.add(movement.id);
+    }
+    const productBefore = payload.productsBefore as Record<string, Record<string, unknown>> | undefined;
+    const productAfter = payload.productsAfter as Record<string, Record<string, unknown>> | undefined;
+    const stockDeltas = payload.stockDeltas as Record<string, number> | undefined;
+    if (!productBefore || !productAfter || !stockDeltas
+      || Object.keys(productBefore).length !== movements.length
+      || Object.keys(productAfter).length !== movements.length
+      || Object.keys(stockDeltas).length !== movements.length) {
+      throw new Error('Instantanés de stock manquants dans l’agrégat de vente.');
+    }
+    const movementByProduct = new Map(movements.map(item => [String(item.productId), item]));
+    for (const productId of Object.keys(productBefore)) {
+      const beforeProduct = productBefore[productId];
+      const afterProduct = productAfter[productId];
+      const delta = stockDeltas[productId];
+      const movement = movementByProduct.get(productId);
+      if (!beforeProduct || !afterProduct || beforeProduct.id !== productId || afterProduct.id !== productId
+        || !movement || movement.quantityDelta !== delta || delta >= 0
+        || !Number.isSafeInteger(beforeProduct.stockQuantity)
+        || Number(beforeProduct.stockQuantity) + delta < 0
+        || afterProduct.stockQuantity !== Number(beforeProduct.stockQuantity) + delta
+        || afterProduct.revision !== Number(beforeProduct.revision ?? 0) + 1
+        || afterProduct.lastStockOperationId !== mutation.documentId) {
+        throw new Error('Instantané de stock incohérent dans l’agrégat de vente.');
+      }
     }
     return payload;
   }
@@ -290,6 +339,12 @@ export const createFirebaseSyncAdapter = (database: Firestore = db): SyncAdapter
       const movementRefs = movements.map(item =>
         doc(database, 'stores', mutation.storeId, 'stockMovements', String(item.id))
       );
+      const productBefore = aggregate.productsBefore as Record<string, Record<string, unknown>>;
+      const productAfter = aggregate.productsAfter as Record<string, Record<string, unknown>>;
+      const productIds = Object.keys(productBefore).sort();
+      const productRefs = productIds.map(productId =>
+        doc(database, 'stores', mutation.storeId, 'products', productId)
+      );
       const customerRef = customerBefore
         ? doc(database, 'stores', mutation.storeId, 'customers', String(customerBefore.id))
         : undefined;
@@ -303,11 +358,17 @@ export const createFirebaseSyncAdapter = (database: Firestore = db): SyncAdapter
         const movementSnapshots = [];
         for (const reference of movementRefs) movementSnapshots.push(await transaction.get(reference));
         const customerSnapshot = customerRef ? await transaction.get(customerRef) : undefined;
+        const productSnapshots = [];
+        for (const reference of productRefs) productSnapshots.push(await transaction.get(reference));
         if (!saleSnapshot.exists() || !samePayload(saleSnapshot.data(), saleBefore)) {
           throw new Error('Conflit : la vente distante a changé ou n’existe pas.');
         }
         if (movementSnapshots.some(snapshot => snapshot.exists())) {
           throw new Error('Conflit : un mouvement de stock de ce remboursement existe déjà.');
+        }
+        if (productSnapshots.some((snapshot, index) =>
+          !snapshot.exists() || !samePayload(snapshot.data(), productBefore[productIds[index]]))) {
+          throw new Error('Conflit de stock : un produit a changé depuis la préparation du remboursement.');
         }
         if (customerBefore && customerAfter && customerSnapshot) {
           if (!customerSnapshot.exists() || !samePayload(customerSnapshot.data(), customerBefore)) {
@@ -315,6 +376,7 @@ export const createFirebaseSyncAdapter = (database: Firestore = db): SyncAdapter
           }
           transaction.set(customerRef!, customerAfter);
         }
+        productRefs.forEach((reference, index) => transaction.set(reference, productAfter[productIds[index]]));
         transaction.update(saleRef, { ...saleAfter });
         movementRefs.forEach((reference, index) => transaction.set(reference, movements[index]));
         transaction.set(operationRef, aggregate);
@@ -355,6 +417,12 @@ export const createFirebaseSyncAdapter = (database: Firestore = db): SyncAdapter
       const movementRefs = movements.map(item =>
         doc(database, 'stores', mutation.storeId, 'stockMovements', String(item.id))
       );
+      const productBefore = aggregate.productsBefore as Record<string, Record<string, unknown>>;
+      const productAfter = aggregate.productsAfter as Record<string, Record<string, unknown>>;
+      const productIds = Object.keys(productBefore).sort();
+      const productRefs = productIds.map(productId =>
+        doc(database, 'stores', mutation.storeId, 'products', productId)
+      );
       const customerRef = before
         ? doc(database, 'stores', mutation.storeId, 'customers', String(before.id))
         : undefined;
@@ -369,9 +437,15 @@ export const createFirebaseSyncAdapter = (database: Firestore = db): SyncAdapter
         const movementSnapshots = [];
         for (const reference of movementRefs) movementSnapshots.push(await transaction.get(reference));
         const customerSnapshot = customerRef ? await transaction.get(customerRef) : undefined;
+        const productSnapshots = [];
+        for (const reference of productRefs) productSnapshots.push(await transaction.get(reference));
 
         if (saleSnapshot.exists() || movementSnapshots.some(snapshot => snapshot.exists())) {
           throw new Error('Conflit de vente : un document lié existe déjà sans son agrégat.');
+        }
+        if (productSnapshots.some((snapshot, index) =>
+          !snapshot.exists() || !samePayload(snapshot.data(), productBefore[productIds[index]]))) {
+          throw new Error('Conflit de stock : un produit a changé depuis la préparation de la vente.');
         }
         if (before && after && customerSnapshot) {
           if (!customerSnapshot.exists()) {
@@ -383,6 +457,7 @@ export const createFirebaseSyncAdapter = (database: Firestore = db): SyncAdapter
           }
           transaction.set(customerRef!, after);
         }
+        productRefs.forEach((reference, index) => transaction.set(reference, productAfter[productIds[index]]));
         transaction.set(saleRef, sale);
         movementRefs.forEach((reference, index) => transaction.set(reference, movements[index]));
         transaction.set(operationRef, aggregate);
