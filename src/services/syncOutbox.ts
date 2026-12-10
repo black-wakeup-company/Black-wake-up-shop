@@ -23,8 +23,9 @@ export interface PendingSyncMutation {
 }
 
 const DATABASE_NAME = 'boutiquepro-sync';
-const DATABASE_VERSION = 2;
+const DATABASE_VERSION = 3;
 const SALE_JOURNAL_STORE = 'saleJournal';
+const SALE_REFUND_JOURNAL_STORE = 'saleRefundJournal';
 const STORE_NAME = 'outbox';
 const RETRY_BASE_DELAY_MS = 2_000;
 const RETRY_MAX_DELAY_MS = 15 * 60 * 1_000;
@@ -52,6 +53,10 @@ const openDatabase = (): Promise<IDBDatabase> => {
       }
       if (!database.objectStoreNames.contains(SALE_JOURNAL_STORE)) {
         const journal = database.createObjectStore(SALE_JOURNAL_STORE, { keyPath: 'syncId' });
+        journal.createIndex('by-store-created', ['storeId', 'createdAt'], { unique: false });
+      }
+      if (!database.objectStoreNames.contains(SALE_REFUND_JOURNAL_STORE)) {
+        const journal = database.createObjectStore(SALE_REFUND_JOURNAL_STORE, { keyPath: 'refundId' });
         journal.createIndex('by-store-created', ['storeId', 'createdAt'], { unique: false });
       }
     };
@@ -322,6 +327,69 @@ const persistSaleCommit = async (
   });
 };
 
+export interface SaleRefundJournalRecord {
+  refundId: string;
+  saleId: string;
+  storeId: string;
+  createdAt: string;
+  products: unknown[];
+  customers: unknown[];
+  sales: unknown[];
+}
+
+const persistSaleRefund = async (
+  mutation: PendingSyncMutation,
+  record: SaleRefundJournalRecord
+): Promise<void> => {
+  validateMutation(mutation);
+  if (mutation.entity !== 'saleRefundOperations' || mutation.operation !== 'create'
+    || mutation.documentId !== record.refundId || mutation.storeId !== record.storeId
+    || mutation.payload?.saleId !== record.saleId
+    || !record.refundId.trim() || record.refundId.includes('/')
+    || !record.saleId.trim() || record.saleId.includes('/')
+    || !record.storeId.trim() || record.storeId.includes('/')
+    || !Number.isFinite(Date.parse(record.createdAt))
+    || !Array.isArray(record.products) || !Array.isArray(record.customers) || !Array.isArray(record.sales)) {
+    throw new Error('Journal de remboursement invalide ou incomplet.');
+  }
+  const database = await openDatabase();
+  await new Promise<void>((resolve, reject) => {
+    const transaction = database.transaction([STORE_NAME, SALE_REFUND_JOURNAL_STORE], 'readwrite');
+    const outbox = transaction.objectStore(STORE_NAME);
+    const journal = transaction.objectStore(SALE_REFUND_JOURNAL_STORE);
+    let collision = false;
+    let journalCollision = false;
+    const existingJournal = journal.get(record.refundId);
+    existingJournal.onsuccess = () => {
+      const previous = existingJournal.result as SaleRefundJournalRecord | undefined;
+      if (previous && JSON.stringify(previous) !== JSON.stringify(record)) {
+        journalCollision = true;
+        transaction.abort();
+      } else if (!previous) journal.add(record);
+    };
+    existingJournal.onerror = () => transaction.abort();
+    const existing = outbox.get(mutation.id);
+    existing.onsuccess = () => {
+      const previous = existing.result as PendingSyncMutation | undefined;
+      if (!previous) outbox.add(mutation);
+      else if (!hasSameIntent(previous, mutation)) {
+        collision = true;
+        transaction.abort();
+      }
+    };
+    existing.onerror = () => transaction.abort();
+    transaction.oncomplete = () => resolve();
+    transaction.onerror = () => reject(journalCollision
+      ? new Error('Ce remboursement possède déjà un journal différent.')
+      : collision ? new Error('La clé d’idempotence du remboursement est déjà utilisée.')
+      : transaction.error ?? new Error('Échec de sauvegarde durable du remboursement.'));
+    transaction.onabort = () => reject(journalCollision
+      ? new Error('Ce remboursement possède déjà un journal différent.')
+      : collision ? new Error('La clé d’idempotence du remboursement est déjà utilisée.')
+      : transaction.error ?? new Error('Sauvegarde durable du remboursement annulée.'));
+  });
+};
+
 export const syncOutbox = {
   async enqueue(mutation: PendingSyncMutation): Promise<void> {
     await persistBatch([mutation]);
@@ -359,6 +427,36 @@ export const syncOutbox = {
       transaction.oncomplete = () => resolve();
       transaction.onerror = () => reject(transaction.error ?? new Error('Impossible de clôturer le journal de vente.'));
       transaction.onabort = () => reject(transaction.error ?? new Error('Clôture du journal de vente annulée.'));
+    });
+  },
+  /** Atomically persist a refund snapshot and its immutable remote intent. */
+  async commitSaleRefund(mutation: PendingSyncMutation, record: SaleRefundJournalRecord): Promise<void> {
+    await persistSaleRefund(mutation, record);
+  },
+  async listPendingSaleRefunds(storeId: string): Promise<SaleRefundJournalRecord[]> {
+    if (!storeId.trim() || storeId.includes('/')) throw new Error('Identifiant de boutique invalide.');
+    const database = await openDatabase();
+    return new Promise((resolve, reject) => {
+      const transaction = database.transaction(SALE_REFUND_JOURNAL_STORE, 'readonly');
+      const range = IDBKeyRange.bound([storeId, ''], [storeId, '\uffff']);
+      const request = transaction.objectStore(SALE_REFUND_JOURNAL_STORE).index('by-store-created').getAll(range);
+      request.onsuccess = () => resolve(request.result as SaleRefundJournalRecord[]);
+      request.onerror = () => reject(request.error ?? new Error('Lecture du journal de remboursement impossible.'));
+    });
+  },
+  async completeSaleRefund(storeId: string, refundId: string): Promise<void> {
+    const database = await openDatabase();
+    await new Promise<void>((resolve, reject) => {
+      const transaction = database.transaction(SALE_REFUND_JOURNAL_STORE, 'readwrite');
+      const store = transaction.objectStore(SALE_REFUND_JOURNAL_STORE);
+      const request = store.get(refundId);
+      request.onsuccess = () => {
+        const record = request.result as SaleRefundJournalRecord | undefined;
+        if (record && record.storeId === storeId) store.delete(refundId);
+      };
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error ?? new Error('Impossible de clôturer le journal de remboursement.'));
+      transaction.onabort = () => reject(transaction.error ?? new Error('Clôture du journal de remboursement annulée.'));
     });
   },
   async listPending(storeId: string): Promise<PendingSyncMutation[]> {
