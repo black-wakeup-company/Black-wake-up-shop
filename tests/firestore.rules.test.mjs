@@ -7,6 +7,7 @@ import {
   assertFails
 } from '@firebase/rules-unit-testing';
 import { createFirebaseSyncAdapter } from '../src/services/firebaseSyncAdapter.ts';
+import { buildPurchaseReceiptSyncMutation } from '../src/services/purchaseReceiptSyncMutation.ts';
 import {
   collection,
   doc,
@@ -995,6 +996,43 @@ test('purchase receipt events are append-only and restricted to owner and manage
   await assertFails(setDoc(doc(cashierDb, 'stores', storeId, 'purchaseReceiptOperations', cashierOperation.id), cashierOperation));
   await assertFails(getDoc(doc(cashierDb, 'stores', storeId, 'purchaseReceiptOperations', operation.id)));
   await assertFails(getDoc(doc(ownerDb, 'stores', otherOwnerUid, 'purchaseReceiptOperations', operation.id)));
+});
+
+test('purchase receipt adapter atomically updates remote product stock and appends its restock movement', async () => {
+  const ownerDb = dbFor(ownerUid);
+  const adapter = createFirebaseSyncAdapter(ownerDb);
+  const createdAt = new Date().toISOString();
+  const receipt = {
+    id: 'receipt-atomic-1', idempotencyKey: 'purchase-receipt:po-atomic:one',
+    purchaseOrderId: 'po-atomic', supplierId: 'supplier-atomic',
+    receivedAt: createdAt, currency: 'FC', exchangeRateUsed: 1,
+    items: [{ productId: 'p-atomic', productName: 'Produit', quantityReceived: 3, unitCost: 4, unitCostFC: 4, lineTotalFC: 12 }]
+  };
+  const order = {
+    id: 'po-atomic', supplierId: 'supplier-atomic', status: 'partially_received',
+    currency: 'FC', exchangeRateUsed: 1, items: [{ productId: 'p-atomic', orderedQuantity: 5, receivedQuantity: 3 }]
+  };
+  const productBefore = { id: 'p-atomic', name: 'Produit', stockQuantity: 2, purchasePrice: 4, revision: 0 };
+  const productAfter = { ...productBefore, stockQuantity: 5, revision: 1, lastStockOperationId: receipt.idempotencyKey };
+  const ledgerEntry = {
+    id: 'goods-received:receipt-atomic-1', supplierId: 'supplier-atomic',
+    purchaseOrderId: 'po-atomic', sourceId: 'receipt-atomic-1', balanceDeltaFC: 12
+  };
+  await assertSucceeds(setDoc(doc(ownerDb, 'stores', storeId, 'products', 'p-atomic'), productBefore));
+  const mutation = buildPurchaseReceiptSyncMutation({
+    storeId, actorUid: ownerUid, receipt, order, products: [productAfter],
+    productsBefore: [productBefore], ledgerEntry
+  });
+  const actor = { uid: ownerUid, emailVerified: true, storeId, role: 'owner', active: true };
+  await assertSucceeds(adapter.apply(mutation, actor));
+  await assertSucceeds(adapter.apply(mutation, actor));
+  const savedProduct = await getDoc(doc(ownerDb, 'stores', storeId, 'products', 'p-atomic'));
+  assert.deepEqual(savedProduct.data(), productAfter);
+  const movementId = 'restock:' + receipt.idempotencyKey + ':p-atomic';
+  const savedMovement = await getDoc(doc(ownerDb, 'stores', storeId, 'stockMovements', movementId));
+  assert.equal(savedMovement.data().quantityDelta, 3);
+  const savedOperation = await getDoc(doc(ownerDb, 'stores', storeId, 'purchaseReceiptOperations', receipt.idempotencyKey));
+  assert.equal(savedOperation.data().createdBy, ownerUid);
 });
 
 test('purchase order snapshots are append-only and restricted to owner and manager', async () => {
