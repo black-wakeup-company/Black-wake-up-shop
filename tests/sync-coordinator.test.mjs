@@ -111,6 +111,33 @@ test('restricts supplier creation and updates to owner and manager roles', async
   assert.equal(managerResult.acknowledged, 1);
 });
 
+test('allows stock adjustment operations for owners and managers but blocks cashiers', async () => {
+  const adjustment = job({
+    id: 'stock-adjustment-job', entity: 'stockAdjustmentOperations',
+    documentId: 'stock-adjustment-1',
+    payload: { id: 'stock-adjustment-1', productId: 'product-1', productBefore: { id: 'product-1' },
+      productAfter: { id: 'product-1' }, movement: { id: 'movement-1' }, createdBy: 'owner-1' }
+  });
+  let ownerWrites = 0;
+  const owner = harness([adjustment], async () => { ownerWrites += 1; });
+  const ownerResult = await owner.coordinator.synchronize('store-1');
+  assert.equal(ownerWrites, 1);
+  assert.equal(ownerResult.acknowledged, 1);
+
+  let managerWrites = 0;
+  const manager = harness([adjustment], async () => { managerWrites += 1; }, async () => actor({ role: 'manager' }));
+  const managerResult = await manager.coordinator.synchronize('store-1');
+  assert.equal(managerWrites, 1);
+  assert.equal(managerResult.acknowledged, 1);
+
+  let cashierWrites = 0;
+  const cashier = harness([adjustment], async () => { cashierWrites += 1; }, async () => actor({ role: 'cashier' }));
+  const cashierResult = await cashier.coordinator.synchronize('store-1');
+  assert.equal(cashierWrites, 0);
+  assert.equal(cashierResult.failed, 1);
+  assert.equal(cashier.state.pending.length, 1);
+});
+
 test('rechecks the active identity between queued writes', async () => {
   let calls = 0;
   const { state, coordinator } = harness([job(), job({ id: 'job-2', documentId: 'product-2', payload: { id: 'product-2' } })],
