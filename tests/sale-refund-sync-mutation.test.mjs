@@ -44,6 +44,15 @@ test('rejects duplicate refund attempt after the sale is already refunded', () =
   }), /ne peut pas être remboursée/);
 });
 
+test('rejects a credit refund when the sale has no customer snapshot', () => {
+  const creditSale = { ...sale, paymentMethod: 'credit', amountReceived: 0 };
+  assert.throws(() => buildSaleRefundSyncMutation({
+    storeId: 'store-1', actorUid: 'uid-1', refundId: 'refund-credit-no-customer',
+    date: '2026-12-10T10:00:00.000Z',
+    saleBefore: creditSale, saleAfter: { ...creditSale, status: 'refunded' }
+  }), /doit conserver sa fiche client/);
+});
+
 test('rejects credit refund when the debt was already settled', () => {
   const creditSale = { ...sale, paymentMethod: 'credit', amountReceived: 0 };
   assert.throws(() => buildSaleRefundSyncMutation({
