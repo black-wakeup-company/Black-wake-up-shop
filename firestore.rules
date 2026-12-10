@@ -345,6 +345,56 @@ service cloud.firestore {
         allow update, delete: if false;
       }
 
+      match /saleRefundOperations/{refundId} {
+        allow read: if isActiveMember(storeId);
+        allow create: if hasRole(storeId, ['owner', 'manager'])
+          && request.resource.data.keys().hasOnly([
+            'id', 'saleId', 'saleBefore', 'saleAfter', 'customerBefore',
+            'customerAfter', 'stockMovements', 'createdAt', 'createdBy'
+          ])
+          && request.resource.data.keys().hasAll([
+            'id', 'saleId', 'saleBefore', 'saleAfter', 'stockMovements', 'createdAt', 'createdBy'
+          ])
+          && request.resource.data.id == refundId
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.createdAt is string
+          && request.resource.data.saleId is string
+          && request.resource.data.saleBefore is map
+          && request.resource.data.saleAfter is map
+          && request.resource.data.saleBefore.status == 'complete'
+          && request.resource.data.saleAfter.status == 'refunded'
+          && request.resource.data.saleBefore.id == request.resource.data.saleAfter.id
+          && request.resource.data.saleBefore.get('syncId', request.resource.data.saleBefore.id) == request.resource.data.saleId
+          && request.resource.data.saleAfter.get('syncId', request.resource.data.saleAfter.id) == request.resource.data.saleId
+          && request.resource.data.saleBefore.items == request.resource.data.saleAfter.items
+          && request.resource.data.saleBefore.total == request.resource.data.saleAfter.total
+          && request.resource.data.createdAt.size() > 0
+          && request.resource.data.stockMovements is list
+          && request.resource.data.stockMovements.size() > 0
+          && request.resource.data.stockMovements.size() <= 100
+          && get(/databases/$(database)/documents/stores/$(storeId)/sales/$(request.resource.data.saleId)).data == request.resource.data.saleBefore
+          && getAfter(/databases/$(database)/documents/stores/$(storeId)/sales/$(request.resource.data.saleId)).data == request.resource.data.saleAfter
+          && (
+            (!request.resource.data.keys().hasAny(['customerBefore'])
+              && !request.resource.data.keys().hasAny(['customerAfter'])
+              && !request.resource.data.saleBefore.keys().hasAny(['customerId']))
+            || (
+              request.resource.data.keys().hasAll(['customerBefore', 'customerAfter'])
+              && request.resource.data.customerBefore is map
+              && request.resource.data.customerAfter is map
+              && request.resource.data.customerBefore.id == request.resource.data.saleBefore.customerId
+              && request.resource.data.customerAfter.id == request.resource.data.saleBefore.customerId
+              && request.resource.data.customerAfter.createdAt == request.resource.data.customerBefore.createdAt
+              && request.resource.data.customerAfter.revision == request.resource.data.customerBefore.get('revision', 0) + 1
+              && get(/databases/$(database)/documents/stores/$(storeId)/customers/$(request.resource.data.saleBefore.customerId)).data
+                == request.resource.data.customerBefore
+              && getAfter(/databases/$(database)/documents/stores/$(storeId)/customers/$(request.resource.data.saleBefore.customerId)).data
+                == request.resource.data.customerAfter
+            )
+          );
+        allow update, delete: if false;
+      }
+
       match /customerDebtOperations/{operationId} {
         allow read: if isActiveMember(storeId);
         allow create: if hasRole(storeId, ['owner', 'manager'])
@@ -560,7 +610,9 @@ service cloud.firestore {
         allow update: if hasRole(storeId, ['owner', 'manager'])
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
           && resource.data.status == 'complete'
-          && request.resource.data.status == 'refunded';
+          && request.resource.data.status == 'refunded'
+          && existsAfter(/databases/$(database)/documents/stores/$(storeId)/saleRefundOperations/$(request.resource.data.get('syncId', documentId)))
+          && getAfter(/databases/$(database)/documents/stores/$(storeId)/saleRefundOperations/$(request.resource.data.get('syncId', documentId))).data.saleAfter == request.resource.data;
         allow delete: if hasRole(storeId, ['owner']);
       }
 
