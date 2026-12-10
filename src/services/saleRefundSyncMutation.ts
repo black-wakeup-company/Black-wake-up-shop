@@ -44,12 +44,12 @@ export const buildSaleRefundSyncMutation = (input: SaleRefundSyncInput): Pending
     || JSON.stringify(after.items) !== JSON.stringify(before.items)) {
     throw new Error('La vente ne peut pas être remboursée ou son instantané a été altéré.');
   }
+  if (before.paymentMethod === 'credit' && !customerBefore) {
+    throw new Error('Une vente à crédit doit conserver sa fiche client pour être remboursée.');
+  }
   if (Boolean(customerBefore) !== Boolean(customerAfter)
     || Boolean(before.customerId) !== Boolean(customerBefore)) {
     throw new Error('Les états client avant/après du remboursement sont incomplets.');
-  }
-  if (before.paymentMethod === 'credit' && !customerBefore) {
-    throw new Error('Une vente à crédit doit conserver sa fiche client pour être remboursée.');
   }
 
   if (customerBefore && customerAfter) {
