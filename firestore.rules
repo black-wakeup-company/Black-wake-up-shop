@@ -314,6 +314,15 @@ service cloud.firestore {
                 )
                 || (
                   hasRole(storeId, ['owner', 'manager'])
+                  && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stockQuantity', 'revision', 'lastStockOperationId'])
+                  && existsAfter(/databases/$(database)/documents/stores/$(storeId)/stockAdjustmentOperations/$(request.resource.data.lastStockOperationId))
+                  && getAfter(/databases/$(database)/documents/stores/$(storeId)/stockAdjustmentOperations/$(request.resource.data.lastStockOperationId)).data.productBefore == resource.data
+                  && getAfter(/databases/$(database)/documents/stores/$(storeId)/stockAdjustmentOperations/$(request.resource.data.lastStockOperationId)).data.productAfter == request.resource.data
+                  && getAfter(/databases/$(database)/documents/stores/$(storeId)/stockAdjustmentOperations/$(request.resource.data.lastStockOperationId)).data.quantityDelta == request.resource.data.stockQuantity - resource.data.stockQuantity
+                  && getAfter(/databases/$(database)/documents/stores/$(storeId)/stockAdjustmentOperations/$(request.resource.data.lastStockOperationId)).data.createdBy == request.auth.uid
+                )
+                || (
+                  hasRole(storeId, ['owner', 'manager'])
                   && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stockQuantity', 'purchasePrice', 'revision', 'lastStockOperationId'])
                   && existsAfter(/databases/$(database)/documents/stores/$(storeId)/purchaseReceiptOperations/$(request.resource.data.lastStockOperationId))
                   && getAfter(/databases/$(database)/documents/stores/$(storeId)/purchaseReceiptOperations/$(request.resource.data.lastStockOperationId)).data.productsBefore.get(documentId, null) == resource.data
@@ -537,6 +546,50 @@ service cloud.firestore {
           && request.resource.data.ledgerEntry is map
           && request.resource.data.ledgerEntry.sourceId == request.resource.data.receipt.id
           && request.resource.data.ledgerEntry.supplierId == request.resource.data.receipt.supplierId;
+        allow update, delete: if false;
+      }
+
+      match /stockAdjustmentOperations/{operationId} {
+        allow read: if hasRole(storeId, ['owner', 'manager']);
+        allow create: if hasRole(storeId, ['owner', 'manager'])
+          && request.resource.data.keys().hasOnly([
+            'id', 'productId', 'productBefore', 'productAfter', 'quantityBefore', 'quantityAfter',
+            'quantityDelta', 'reason', 'movement', 'createdAt', 'createdBy'
+          ])
+          && request.resource.data.keys().hasAll([
+            'id', 'productId', 'productBefore', 'productAfter', 'quantityBefore', 'quantityAfter',
+            'quantityDelta', 'reason', 'movement', 'createdAt', 'createdBy'
+          ])
+          && request.resource.data.id == operationId
+          && request.resource.data.productId is string
+          && request.resource.data.productId.size() > 0
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.createdAt is string
+          && request.resource.data.reason is string
+          && request.resource.data.reason.size() > 0
+          && request.resource.data.reason.size() <= 240
+          && request.resource.data.quantityBefore is number
+          && request.resource.data.quantityAfter is number
+          && request.resource.data.quantityDelta is number
+          && request.resource.data.quantityDelta != 0
+          && request.resource.data.quantityAfter == request.resource.data.quantityBefore + request.resource.data.quantityDelta
+          && request.resource.data.quantityAfter >= 0
+          && request.resource.data.productBefore is map
+          && request.resource.data.productAfter is map
+          && request.resource.data.productBefore.id == request.resource.data.productId
+          && request.resource.data.productAfter.id == request.resource.data.productId
+          && request.resource.data.productBefore.stockQuantity == request.resource.data.quantityBefore
+          && request.resource.data.productAfter.stockQuantity == request.resource.data.quantityAfter
+          && request.resource.data.productAfter.revision == request.resource.data.productBefore.get('revision', 0) + 1
+          && request.resource.data.productAfter.lastStockOperationId == operationId
+          && request.resource.data.movement is map
+          && request.resource.data.movement.id == 'adjustment:' + operationId + ':' + request.resource.data.productId
+          && request.resource.data.movement.productId == request.resource.data.productId
+          && request.resource.data.movement.quantityDelta == request.resource.data.quantityDelta
+          && request.resource.data.movement.reason == 'adjustment'
+          && request.resource.data.movement.referenceId == operationId
+          && request.resource.data.movement.createdAt == request.resource.data.createdAt
+          && request.resource.data.movement.createdBy == request.auth.uid;
         allow update, delete: if false;
       }
 
