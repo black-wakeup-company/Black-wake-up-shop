@@ -1343,6 +1343,20 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
       showToast('Article introuvable : ajustement annulé.', 'warning');
       return;
     }
+    if (!Number.isSafeInteger(delta) || delta === 0 || productBefore.stockQuantity + delta < 0) {
+      showToast('Variation invalide : le stock doit rester un entier positif ou nul.', 'warning');
+      return;
+    }
+    if (!isTenant || !storeId) {
+      const localAfter: Product = {
+        ...productBefore, stockQuantity: productBefore.stockQuantity + delta,
+        revision: (productBefore.revision ?? 0) + 1
+      };
+      setProducts(prev => prev.map(product => product.id === id ? localAfter : product));
+      setCart(prev => prev.map(item => item.product.id === id ? { ...item, product: localAfter } : item));
+      showToast(`Stock local ajusté pour ${productBefore.name}: ${delta > 0 ? '+' : ''}${delta}`, 'success');
+      return;
+    }
     const actorUid = auth.currentUser?.uid;
     if (!actorUid) {
       showToast('Session utilisateur absente : ajustement annulé.', 'error');
