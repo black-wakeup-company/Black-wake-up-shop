@@ -59,7 +59,8 @@ service cloud.firestore {
         && (!data.keys().hasAny(['revision']) || (data.revision is int && data.revision >= 0))
         && (!data.keys().hasAny(['email']) || (data.email is string && data.email.size() <= 254))
         && (!data.keys().hasAny(['address']) || (data.address is string && data.address.size() <= 500))
-        && (!data.keys().hasAny(['notes']) || (data.notes is string && data.notes.size() <= 2000));
+        && (!data.keys().hasAny(['notes']) || (data.notes is string && data.notes.size() <= 2000))
+        && (!data.keys().hasAny(['refundOperationId']) || (data.refundOperationId is string && data.refundOperationId.size() > 0));
     }
 
     function validSale(storeId, data, documentId) {
@@ -67,7 +68,7 @@ service cloud.firestore {
           'id', 'syncId', 'date', 'cashierName', 'customerId', 'customerName',
           'items', 'subtotal', 'discountTotal', 'taxTotal', 'total',
           'paymentMethod', 'paidInCurrency', 'exchangeRateUsed', 'amountReceived',
-          'changeGiven', 'changeCurrency', 'status', 'notes'
+          'changeGiven', 'changeCurrency', 'status', 'refundOperationId', 'notes'
         ])
         && data.keys().hasAll([
           'id', 'date', 'cashierName', 'customerName', 'items', 'subtotal',
@@ -356,6 +357,7 @@ service cloud.firestore {
             'id', 'saleId', 'saleBefore', 'saleAfter', 'stockMovements', 'createdAt', 'createdBy'
           ])
           && request.resource.data.id == refundId
+          && request.resource.data.saleAfter.refundOperationId == refundId
           && request.resource.data.createdBy == request.auth.uid
           && request.resource.data.createdAt is string
           && request.resource.data.saleId is string
@@ -608,16 +610,11 @@ service cloud.firestore {
         allow create: if hasRole(storeId, ['owner', 'manager', 'cashier'])
           && validSale(storeId, request.resource.data, documentId);
         allow update: if hasRole(storeId, ['owner', 'manager'])
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'refundOperationId'])
           && resource.data.status == 'complete'
           && request.resource.data.status == 'refunded'
-          && existsAfter(/databases/$(database)/documents/stores/$(storeId)/saleRefundOperations/$(request.resource.data.get('syncId', documentId)))
-          && getAfter(/databases/$(database)/documents/stores/$(storeId)/saleRefundOperations/$(request.resource.data.get('syncId', documentId))).data.saleId == request.resource.data.get('syncId', documentId)
-          && getAfter(/databases/$(database)/documents/stores/$(storeId)/saleRefundOperations/$(request.resource.data.get('syncId', documentId))).data.saleBefore.status == resource.data.status
-          && getAfter(/databases/$(database)/documents/stores/$(storeId)/saleRefundOperations/$(request.resource.data.get('syncId', documentId))).data.saleBefore.id == resource.data.id
-          && getAfter(/databases/$(database)/documents/stores/$(storeId)/saleRefundOperations/$(request.resource.data.get('syncId', documentId))).data.saleAfter.status == request.resource.data.status
-          && getAfter(/databases/$(database)/documents/stores/$(storeId)/saleRefundOperations/$(request.resource.data.get('syncId', documentId))).data.saleAfter.id == request.resource.data.id
-          && getAfter(/databases/$(database)/documents/stores/$(storeId)/saleRefundOperations/$(request.resource.data.get('syncId', documentId))).data.saleAfter.total == request.resource.data.total;
+          && request.resource.data.refundOperationId is string
+          && existsAfter(/databases/$(database)/documents/stores/$(storeId)/saleRefundOperations/$(request.resource.data.refundOperationId));
         allow delete: if hasRole(storeId, ['owner']);
       }
 
