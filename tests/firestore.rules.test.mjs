@@ -8,6 +8,7 @@ import {
 } from '@firebase/rules-unit-testing';
 import { createFirebaseSyncAdapter } from '../src/services/firebaseSyncAdapter.ts';
 import { buildPurchaseReceiptSyncMutation } from '../src/services/purchaseReceiptSyncMutation.ts';
+import { buildStockAdjustmentMutation } from '../src/services/stockAdjustmentSyncMutation.ts';
 import {
   collection,
   doc,
@@ -1033,6 +1034,40 @@ test('purchase receipt adapter atomically updates remote product stock and appen
   assert.equal(savedMovement.data().quantityDelta, 3);
   const savedOperation = await getDoc(doc(ownerDb, 'stores', storeId, 'purchaseReceiptOperations', receipt.idempotencyKey));
   assert.equal(savedOperation.data().createdBy, ownerUid);
+});
+
+test('stock adjustment adapter atomically updates the product and writes its immutable movement', async () => {
+  const ownerDb = dbFor(ownerUid);
+  const adapter = createFirebaseSyncAdapter(ownerDb);
+  const createdAt = new Date().toISOString();
+  const productBefore = {
+    id: 'adjust-product-1', name: 'Produit', sku: 'ADJ-1', barcode: '', category: 'Divers',
+    purchasePrice: 5, salePrice: 8, stockQuantity: 10, minStockThreshold: 2,
+    unit: 'piece', revision: 0, createdAt
+  };
+  await assertSucceeds(setDoc(doc(ownerDb, 'stores', storeId, 'products', productBefore.id), productBefore));
+  const mutation = buildStockAdjustmentMutation({
+    storeId, actorUid: ownerUid, productBefore, delta: -2,
+    reason: 'Casse constatée', createdAt, operationId: 'stock-adjustment-rule-1'
+  });
+  const actor = { uid: ownerUid, emailVerified: true, storeId, role: 'owner', active: true };
+  await assertSucceeds(adapter.apply(mutation, actor));
+  await assertSucceeds(adapter.apply(mutation, actor));
+  const product = await getDoc(doc(ownerDb, 'stores', storeId, 'products', productBefore.id));
+  assert.equal(product.data().stockQuantity, 8);
+  assert.equal(product.data().revision, 1);
+  const movementId = 'adjustment:stock-adjustment-rule-1:adjust-product-1';
+  const movement = await getDoc(doc(ownerDb, 'stores', storeId, 'stockMovements', movementId));
+  assert.equal(movement.data().quantityDelta, -2);
+  const event = await getDoc(doc(ownerDb, 'stores', storeId, 'stockAdjustmentOperations', 'stock-adjustment-rule-1'));
+  assert.equal(event.data().reason, 'Casse constatée');
+});
+
+test('cashier cannot create a stock adjustment operation', async () => {
+  const cashierDb = dbFor(cashierUid);
+  await assertFails(setDoc(doc(cashierDb, 'stores', storeId, 'stockAdjustmentOperations', 'forbidden-adjustment'), {
+    id: 'forbidden-adjustment', productId: 'p1', createdBy: cashierUid, createdAt: new Date().toISOString()
+  }));
 });
 
 test('purchase order snapshots are append-only and restricted to owner and manager', async () => {
