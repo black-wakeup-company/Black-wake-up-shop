@@ -289,9 +289,35 @@ service cloud.firestore {
         allow read: if isActiveMember(storeId);
         allow create: if hasRole(storeId, ['owner', 'manager'])
           && hasMatchingDocumentId(request.resource.data, documentId, 'products');
-        allow update: if hasRole(storeId, ['owner', 'manager'])
-          && hasMatchingDocumentId(request.resource.data, documentId, 'products')
-          && request.resource.data.get('revision', 0) == resource.data.get('revision', 0) + 1;
+        allow update: if hasMatchingDocumentId(request.resource.data, documentId, 'products')
+          && request.resource.data.get('revision', 0) == resource.data.get('revision', 0) + 1
+          && (
+            (hasRole(storeId, ['owner', 'manager'])
+              && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['stockQuantity', 'lastStockOperationId']))
+            || (
+              hasRole(storeId, ['owner', 'manager', 'cashier'])
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                'stockQuantity', 'revision', 'lastStockOperationId'
+              ])
+              && request.resource.data.lastStockOperationId is string
+              && (
+                (
+                  existsAfter(/databases/$(database)/documents/stores/$(storeId)/saleOperations/$(request.resource.data.lastStockOperationId))
+                  && getAfter(/databases/$(database)/documents/stores/$(storeId)/saleOperations/$(request.resource.data.lastStockOperationId)).data.productsBefore.get(documentId, null) == resource.data
+                  && getAfter(/databases/$(database)/documents/stores/$(storeId)/saleOperations/$(request.resource.data.lastStockOperationId)).data.productsAfter.get(documentId, null) == request.resource.data
+                  && getAfter(/databases/$(database)/documents/stores/$(storeId)/saleOperations/$(request.resource.data.lastStockOperationId)).data.stockDeltas.get(documentId, 0) == request.resource.data.stockQuantity - resource.data.stockQuantity
+                  && getAfter(/databases/$(database)/documents/stores/$(storeId)/saleOperations/$(request.resource.data.lastStockOperationId)).data.createdBy == request.auth.uid
+                )
+                || (
+                  existsAfter(/databases/$(database)/documents/stores/$(storeId)/saleRefundOperations/$(request.resource.data.lastStockOperationId))
+                  && getAfter(/databases/$(database)/documents/stores/$(storeId)/saleRefundOperations/$(request.resource.data.lastStockOperationId)).data.productsBefore.get(documentId, null) == resource.data
+                  && getAfter(/databases/$(database)/documents/stores/$(storeId)/saleRefundOperations/$(request.resource.data.lastStockOperationId)).data.productsAfter.get(documentId, null) == request.resource.data
+                  && getAfter(/databases/$(database)/documents/stores/$(storeId)/saleRefundOperations/$(request.resource.data.lastStockOperationId)).data.stockDeltas.get(documentId, 0) == request.resource.data.stockQuantity - resource.data.stockQuantity
+                  && getAfter(/databases/$(database)/documents/stores/$(storeId)/saleRefundOperations/$(request.resource.data.lastStockOperationId)).data.createdBy == request.auth.uid
+                )
+              )
+            )
+          );
         allow delete: if hasRole(storeId, ['owner', 'manager']);
       }
 
@@ -310,11 +336,19 @@ service cloud.firestore {
         allow read: if isActiveMember(storeId);
         allow create: if hasRole(storeId, ['owner', 'manager', 'cashier'])
           && request.resource.data.keys().hasOnly([
-            'id', 'sale', 'customerBefore', 'customerAfter', 'stockMovements', 'createdAt', 'createdBy'
+            'id', 'sale', 'customerBefore', 'customerAfter', 'stockMovements',
+            'productsBefore', 'productsAfter', 'stockDeltas', 'createdAt', 'createdBy'
           ])
           && request.resource.data.keys().hasAll([
-            'id', 'sale', 'stockMovements', 'createdAt', 'createdBy'
+            'id', 'sale', 'stockMovements', 'productsBefore', 'productsAfter',
+            'stockDeltas', 'createdAt', 'createdBy'
           ])
+          && request.resource.data.productsBefore is map
+          && request.resource.data.productsAfter is map
+          && request.resource.data.stockDeltas is map
+          && request.resource.data.productsBefore.keys().size() == request.resource.data.stockMovements.size()
+          && request.resource.data.productsAfter.keys().size() == request.resource.data.stockMovements.size()
+          && request.resource.data.stockDeltas.keys().size() == request.resource.data.stockMovements.size()
           && request.resource.data.id == operationId
           && request.resource.data.createdBy == request.auth.uid
           && request.resource.data.createdAt is string
@@ -351,11 +385,19 @@ service cloud.firestore {
         allow create: if hasRole(storeId, ['owner', 'manager'])
           && request.resource.data.keys().hasOnly([
             'id', 'saleId', 'saleBefore', 'saleAfter', 'customerBefore',
-            'customerAfter', 'stockMovements', 'createdAt', 'createdBy'
+            'customerAfter', 'stockMovements', 'productsBefore', 'productsAfter',
+            'stockDeltas', 'createdAt', 'createdBy'
           ])
           && request.resource.data.keys().hasAll([
-            'id', 'saleId', 'saleBefore', 'saleAfter', 'stockMovements', 'createdAt', 'createdBy'
+            'id', 'saleId', 'saleBefore', 'saleAfter', 'stockMovements',
+            'productsBefore', 'productsAfter', 'stockDeltas', 'createdAt', 'createdBy'
           ])
+          && request.resource.data.productsBefore is map
+          && request.resource.data.productsAfter is map
+          && request.resource.data.stockDeltas is map
+          && request.resource.data.productsBefore.keys().size() == request.resource.data.stockMovements.size()
+          && request.resource.data.productsAfter.keys().size() == request.resource.data.stockMovements.size()
+          && request.resource.data.stockDeltas.keys().size() == request.resource.data.stockMovements.size()
           && request.resource.data.id == refundId
           && request.resource.data.saleAfter.refundOperationId == refundId
           && request.resource.data.createdBy == request.auth.uid
