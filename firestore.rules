@@ -384,10 +384,6 @@ service cloud.firestore {
               && request.resource.data.customerAfter.id == request.resource.data.saleBefore.customerId
               && request.resource.data.customerAfter.createdAt == request.resource.data.customerBefore.createdAt
               && request.resource.data.customerAfter.revision == request.resource.data.customerBefore.get('revision', 0) + 1
-              && get(/databases/$(database)/documents/stores/$(storeId)/customers/$(request.resource.data.saleBefore.customerId)).data
-                == request.resource.data.customerBefore
-              && getAfter(/databases/$(database)/documents/stores/$(storeId)/customers/$(request.resource.data.saleBefore.customerId)).data
-                == request.resource.data.customerAfter
             )
           );
         allow update, delete: if false;
