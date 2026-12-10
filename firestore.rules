@@ -373,7 +373,6 @@ service cloud.firestore {
           && request.resource.data.stockMovements.size() > 0
           && request.resource.data.stockMovements.size() <= 100
           && get(/databases/$(database)/documents/stores/$(storeId)/sales/$(request.resource.data.saleId)).data == request.resource.data.saleBefore
-          && getAfter(/databases/$(database)/documents/stores/$(storeId)/sales/$(request.resource.data.saleId)).data == request.resource.data.saleAfter
           && (
             (!request.resource.data.keys().hasAny(['customerBefore'])
               && !request.resource.data.keys().hasAny(['customerAfter'])
