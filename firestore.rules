@@ -614,7 +614,17 @@ service cloud.firestore {
           && resource.data.status == 'complete'
           && request.resource.data.status == 'refunded'
           && request.resource.data.refundOperationId is string
-          && existsAfter(/databases/$(database)/documents/stores/$(storeId)/saleRefundOperations/$(request.resource.data.refundOperationId));
+          && existsAfter(/databases/$(database)/documents/stores/$(storeId)/saleRefundOperations/$(request.resource.data.refundOperationId))
+          && getAfter(/databases/$(database)/documents/stores/$(storeId)/saleRefundOperations/$(request.resource.data.refundOperationId)).data.saleId
+            == request.resource.data.get('syncId', documentId)
+          && getAfter(/databases/$(database)/documents/stores/$(storeId)/saleRefundOperations/$(request.resource.data.refundOperationId)).data.saleBefore.id
+            == resource.data.id
+          && getAfter(/databases/$(database)/documents/stores/$(storeId)/saleRefundOperations/$(request.resource.data.refundOperationId)).data.saleBefore.total
+            == resource.data.total
+          && getAfter(/databases/$(database)/documents/stores/$(storeId)/saleRefundOperations/$(request.resource.data.refundOperationId)).data.saleAfter.id
+            == request.resource.data.id
+          && getAfter(/databases/$(database)/documents/stores/$(storeId)/saleRefundOperations/$(request.resource.data.refundOperationId)).data.saleAfter.total
+            == request.resource.data.total
         allow delete: if hasRole(storeId, ['owner']);
       }
 
