@@ -35,7 +35,7 @@ test('builds one immutable refund with aggregated positive stock movements and c
     storeId: 'store-1', actorUid: 'uid-1', refundId: 'refund-42',
     date: '2026-12-10T10:00:00.000Z',
     saleBefore: sale, saleAfter: { ...sale, status: 'refunded', refundOperationId: 'refund-42' },
-    customerBefore, customerAfter, productsBefore, productsAfter()
+    customerBefore, customerAfter, productsBefore, productsAfter: productsAfter()
   });
   assert.equal(mutation.entity, 'saleRefundOperations');
   assert.equal(mutation.payload.stockMovements.length, 2);
