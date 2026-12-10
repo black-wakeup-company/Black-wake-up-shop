@@ -1061,6 +1061,13 @@ test('stock adjustment adapter atomically updates the product and writes its imm
   assert.equal(movement.data().quantityDelta, -2);
   const event = await getDoc(doc(ownerDb, 'stores', storeId, 'stockAdjustmentOperations', 'stock-adjustment-rule-1'));
   assert.equal(event.data().reason, 'Casse constatée');
+
+  const staleMutation = buildStockAdjustmentMutation({
+    storeId, actorUid: ownerUid, productBefore, delta: 1,
+    reason: 'Ajustement préparé sur un ancien stock', createdAt,
+    operationId: 'stock-adjustment-stale-1'
+  });
+  await assert.rejects(adapter.apply(staleMutation, actor), /Conflit de stock/);
 });
 
 test('cashier cannot create a stock adjustment operation', async () => {
