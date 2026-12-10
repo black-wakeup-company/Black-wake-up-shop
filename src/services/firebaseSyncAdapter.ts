@@ -225,8 +225,32 @@ const validatePayload = (
       || !receipt || receipt.idempotencyKey !== mutation.documentId
       || !order || typeof order.id !== 'string' || receipt.purchaseOrderId !== order.id
       || !Array.isArray(payload.products) || payload.products.length === 0
+      || !payload.productsBefore || typeof payload.productsBefore !== 'object' || Array.isArray(payload.productsBefore)
+      || !payload.productsAfter || typeof payload.productsAfter !== 'object' || Array.isArray(payload.productsAfter)
+      || !payload.stockDeltas || typeof payload.stockDeltas !== 'object' || Array.isArray(payload.stockDeltas)
+      || !Array.isArray(payload.stockMovements) || payload.stockMovements.length !== receipt.items.length
       || !ledger || ledger.sourceId !== receipt.id || ledger.supplierId !== receipt.supplierId) {
       throw new Error('Contenu de synchronisation de réception fournisseur invalide.');
+    }
+    const beforeMap=payload.productsBefore as Record<string,Record<string,unknown>>;
+    const afterMap=payload.productsAfter as Record<string,Record<string,unknown>>;
+    const deltas=payload.stockDeltas as Record<string,number>;
+    const movements=payload.stockMovements as Record<string,unknown>[];
+    if(Object.keys(beforeMap).length!==receipt.items.length||Object.keys(afterMap).length!==receipt.items.length
+      ||Object.keys(deltas).length!==receipt.items.length) throw new Error('Instantanés de stock incomplets dans la réception fournisseur.');
+    const itemByProduct=new Map((receipt.items as Record<string,unknown>[]).map(item=>[String(item.productId),item]));
+    const movementIds=new Set<string>();
+    for(const productId of Object.keys(beforeMap)){
+      const before=beforeMap[productId],after=afterMap[productId],item=itemByProduct.get(productId);
+      const movement=movements.find(entry=>entry.productId===productId),delta=deltas[productId];
+      if(!item||!before||!after||before.id!==productId||after.id!==productId||!Number.isSafeInteger(delta)
+        ||delta!==item.quantityReceived||!Number.isSafeInteger(before.stockQuantity)
+        ||after.stockQuantity!==Number(before.stockQuantity)+delta||after.revision!==Number(before.revision??0)+1
+        ||after.lastStockOperationId!==mutation.documentId||!movement||typeof movement.id!=='string'||!movement.id
+        ||movement.id.includes('/')||movementIds.has(movement.id)||movement.quantityDelta!==delta
+        ||movement.reason!=='restock'||movement.referenceId!==receipt.id||movement.createdBy!==actor.uid
+        ||movement.createdAt!==mutation.createdAt) throw new Error('Instantané ou mouvement de stock invalide dans la réception fournisseur.');
+      movementIds.add(movement.id);
     }
     return payload;
   }
@@ -325,6 +349,33 @@ export const createFirebaseSyncAdapter = (database: Firestore = db): SyncAdapter
       throw new Error(
         'Synchronisation bloquée : seules les créations et les modifications versionnées de produits, clients et fournisseurs sont autorisées.'
       );
+    }
+
+    if (mutation.entity === 'purchaseReceiptOperations') {
+      const aggregate=validatePayload(mutation,actor);
+      const before=aggregate.productsBefore as Record<string,Record<string,unknown>>;
+      const after=aggregate.productsAfter as Record<string,Record<string,unknown>>;
+      const movements=aggregate.stockMovements as Record<string,unknown>[];
+      const operationRef=doc(database,'stores',mutation.storeId,'purchaseReceiptOperations',mutation.documentId);
+      const movementRefs=movements.map(item=>doc(database,'stores',mutation.storeId,'stockMovements',String(item.id)));
+      const productIds=Object.keys(before).sort();
+      const productRefs=productIds.map(id=>doc(database,'stores',mutation.storeId,'products',id));
+      await runTransaction(database,async transaction=>{
+        const operationSnapshot=await transaction.get(operationRef);
+        if(operationSnapshot.exists()){
+          if(samePayload(operationSnapshot.data(),aggregate))return;
+          throw new Error('Conflit : cette réception fournisseur existe déjà avec un autre contenu.');
+        }
+        const movementSnapshots=[]; for(const ref of movementRefs)movementSnapshots.push(await transaction.get(ref));
+        const productSnapshots=[]; for(const ref of productRefs)productSnapshots.push(await transaction.get(ref));
+        if(movementSnapshots.some(snapshot=>snapshot.exists()))throw new Error('Conflit : un mouvement de réception existe déjà.');
+        if(productSnapshots.some((snapshot,index)=>!snapshot.exists()||!samePayload(snapshot.data(),before[productIds[index]])))
+          throw new Error('Conflit de stock : un produit a changé depuis la préparation de la réception.');
+        productRefs.forEach((ref,index)=>transaction.set(ref,after[productIds[index]]));
+        movementRefs.forEach((ref,index)=>transaction.set(ref,movements[index]));
+        transaction.set(operationRef,aggregate);
+      });
+      return;
     }
 
     if (mutation.entity === 'saleRefundOperations') {
