@@ -1,4 +1,4 @@
-import type { Customer, Sale } from '../types/boutique';
+import type { Customer, Product, Sale } from '../types/boutique';
 
 const canonical = (value: unknown): unknown => Array.isArray(value) ? value.map(canonical)
   : value && typeof value === 'object' ? Object.keys(value as Record<string, unknown>).sort()
@@ -58,4 +58,37 @@ export const mergeSaleOperations = (
     }
   }
   return { sales, customers };
+};
+
+
+/**
+ * Refresh product stock snapshots from the tenant's remote catalog.
+ * Higher remote revisions are authoritative; equal-revision divergence is
+ * surfaced as a conflict, while newer local revisions are preserved for
+ * pending offline operations.
+ */
+export const mergeRemoteProductSnapshots = (local: Product[], remote: Product[]): Product[] => {
+  const products = [...local];
+  const seenRemote = new Set<string>();
+  for (const remoteProduct of remote) {
+    if (!remoteProduct || typeof remoteProduct.id !== 'string' || !remoteProduct.id.trim()
+      || !Number.isSafeInteger(remoteProduct.stockQuantity) || remoteProduct.stockQuantity < 0
+      || !Number.isInteger(remoteProduct.revision ?? 0) || (remoteProduct.revision ?? 0) < 0
+      || seenRemote.has(remoteProduct.id)) {
+      throw new Error('Instantané produit distant invalide ou dupliqué.');
+    }
+    seenRemote.add(remoteProduct.id);
+    const index = products.findIndex(product => product.id === remoteProduct.id);
+    if (index < 0) {
+      products.push(remoteProduct);
+      continue;
+    }
+    const localRevision = products[index].revision ?? 0;
+    const remoteRevision = remoteProduct.revision ?? 0;
+    if (remoteRevision > localRevision) products[index] = remoteProduct;
+    else if (remoteRevision === localRevision && !same(products[index], remoteProduct)) {
+      throw new Error('Conflit de révision sur le produit ' + remoteProduct.id + '.');
+    }
+  }
+  return products;
 };
