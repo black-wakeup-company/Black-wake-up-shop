@@ -268,7 +268,7 @@ const validatePayload = (
       ||!before||!after||!movement||typeof payload.reason!=='string'||!payload.reason.trim()
       ||typeof payload.createdAt!=='string'||!Number.isFinite(Date.parse(payload.createdAt))
       ||!Number.isSafeInteger(delta)||delta===0||before.id!==after.id||before.id!==payload.productId
-      ||!Number.isSafeInteger(before.stockQuantity)||before.stockQuantity<0
+      ||!Number.isSafeInteger(before.stockQuantity)||Number(before.stockQuantity)<0
       ||after.stockQuantity!==Number(before.stockQuantity)+Number(delta)||after.stockQuantity<0
       ||after.revision!==Number(before.revision??0)+1||after.lastStockOperationId!==mutation.documentId
       ||movement.id!=='adjustment:'+mutation.documentId+':'+String(payload.productId)
