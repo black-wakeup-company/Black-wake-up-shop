@@ -40,6 +40,7 @@ export const buildSaleRefundSyncMutation = (input: SaleRefundSyncInput): Pending
   if (!saleKey || saleKey.includes('/') || before.status !== 'complete'
     || after.status !== 'refunded' || (after.syncId || after.id) !== saleKey
     || after.id !== before.id || after.date !== before.date || after.total !== before.total
+    || after.refundOperationId !== refundId
     || !Array.isArray(before.items) || !Array.isArray(after.items)
     || JSON.stringify(after.items) !== JSON.stringify(before.items)) {
     throw new Error('La vente ne peut pas être remboursée ou son instantané a été altéré.');
