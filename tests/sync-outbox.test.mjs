@@ -96,6 +96,18 @@ test('rejects forbidden operations, malformed payloads and mismatched document t
   );
 });
 
+test('queues stock adjustment operations as create-only immutable events', async () => {
+  const item = mutation({
+    id: 'stock-adjustment:one', entity: 'stockAdjustmentOperations', operation: 'create',
+    documentId: 'stock-adjustment-one',
+    payload: { id: 'stock-adjustment-one', productId: 'product-1', productBefore: { id: 'product-1' },
+      productAfter: { id: 'product-1' }, movement: { id: 'movement-1' }, createdBy: 'owner-1' }
+  });
+  await syncOutbox.enqueue(item);
+  assert.deepEqual(await syncOutbox.listPending(item.storeId), [item]);
+  await assert.rejects(syncOutbox.enqueue({ ...item, id: 'stock-adjustment-update', operation: 'update' }));
+});
+
 test('queues sale refund operations as create-only immutable events', async () => {
   const item = mutation({
     id: 'sale-refund-create:refund-001',
