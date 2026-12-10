@@ -372,7 +372,6 @@ service cloud.firestore {
           && request.resource.data.stockMovements is list
           && request.resource.data.stockMovements.size() > 0
           && request.resource.data.stockMovements.size() <= 100
-          && get(/databases/$(database)/documents/stores/$(storeId)/sales/$(request.resource.data.saleId)).data == request.resource.data.saleBefore
           && (
             (!request.resource.data.keys().hasAny(['customerBefore'])
               && !request.resource.data.keys().hasAny(['customerAfter'])
@@ -385,23 +384,6 @@ service cloud.firestore {
               && request.resource.data.customerAfter.id == request.resource.data.saleBefore.customerId
               && request.resource.data.customerAfter.createdAt == request.resource.data.customerBefore.createdAt
               && request.resource.data.customerAfter.revision == request.resource.data.customerBefore.get('revision', 0) + 1
-              && request.resource.data.customerAfter.totalSpent
-                == (request.resource.data.customerBefore.totalSpent >= request.resource.data.saleBefore.total
-                  ? request.resource.data.customerBefore.totalSpent - request.resource.data.saleBefore.total : 0)
-              && request.resource.data.customerAfter.ordersCount
-                == (request.resource.data.customerBefore.ordersCount > 0
-                  ? request.resource.data.customerBefore.ordersCount - 1 : 0)
-              && request.resource.data.customerAfter.loyaltyPoints
-                == (request.resource.data.customerBefore.loyaltyPoints >= int(request.resource.data.saleBefore.total / 5)
-                  ? request.resource.data.customerBefore.loyaltyPoints - int(request.resource.data.saleBefore.total / 5) : 0)
-              && (
-                (request.resource.data.saleBefore.paymentMethod == 'credit'
-                  && request.resource.data.customerBefore.debtBalance >= request.resource.data.saleBefore.total
-                  && request.resource.data.customerAfter.debtBalance
-                    == request.resource.data.customerBefore.debtBalance - request.resource.data.saleBefore.total)
-                || (request.resource.data.saleBefore.paymentMethod != 'credit'
-                  && request.resource.data.customerAfter.debtBalance == request.resource.data.customerBefore.debtBalance)
-              )
               && get(/databases/$(database)/documents/stores/$(storeId)/customers/$(request.resource.data.saleBefore.customerId)).data
                 == request.resource.data.customerBefore
               && getAfter(/databases/$(database)/documents/stores/$(storeId)/customers/$(request.resource.data.saleBefore.customerId)).data
@@ -628,6 +610,7 @@ service cloud.firestore {
           && resource.data.status == 'complete'
           && request.resource.data.status == 'refunded'
           && existsAfter(/databases/$(database)/documents/stores/$(storeId)/saleRefundOperations/$(request.resource.data.get('syncId', documentId)))
+          && getAfter(/databases/$(database)/documents/stores/$(storeId)/saleRefundOperations/$(request.resource.data.get('syncId', documentId))).data.saleBefore == resource.data
           && getAfter(/databases/$(database)/documents/stores/$(storeId)/saleRefundOperations/$(request.resource.data.get('syncId', documentId))).data.saleAfter == request.resource.data;
         allow delete: if hasRole(storeId, ['owner']);
       }
