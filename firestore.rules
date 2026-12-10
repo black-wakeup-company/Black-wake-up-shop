@@ -386,6 +386,23 @@ service cloud.firestore {
               && request.resource.data.customerAfter.id == request.resource.data.saleBefore.customerId
               && request.resource.data.customerAfter.createdAt == request.resource.data.customerBefore.createdAt
               && request.resource.data.customerAfter.revision == request.resource.data.customerBefore.get('revision', 0) + 1
+              && request.resource.data.customerAfter.totalSpent
+                == (request.resource.data.customerBefore.totalSpent >= request.resource.data.saleBefore.total
+                  ? request.resource.data.customerBefore.totalSpent - request.resource.data.saleBefore.total : 0)
+              && request.resource.data.customerAfter.ordersCount
+                == (request.resource.data.customerBefore.ordersCount > 0
+                  ? request.resource.data.customerBefore.ordersCount - 1 : 0)
+              && request.resource.data.customerAfter.loyaltyPoints
+                == (request.resource.data.customerBefore.loyaltyPoints >= int(request.resource.data.saleBefore.total / 5)
+                  ? request.resource.data.customerBefore.loyaltyPoints - int(request.resource.data.saleBefore.total / 5) : 0)
+              && (
+                (request.resource.data.saleBefore.paymentMethod == 'credit'
+                  && request.resource.data.customerBefore.debtBalance >= request.resource.data.saleBefore.total
+                  && request.resource.data.customerAfter.debtBalance
+                    == request.resource.data.customerBefore.debtBalance - request.resource.data.saleBefore.total)
+                || (request.resource.data.saleBefore.paymentMethod != 'credit'
+                  && request.resource.data.customerAfter.debtBalance == request.resource.data.customerBefore.debtBalance)
+              )
               && get(/databases/$(database)/documents/stores/$(storeId)/customers/$(request.resource.data.saleBefore.customerId)).data
                 == request.resource.data.customerBefore
               && getAfter(/databases/$(database)/documents/stores/$(storeId)/customers/$(request.resource.data.saleBefore.customerId)).data
