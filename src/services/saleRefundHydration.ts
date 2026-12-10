@@ -29,6 +29,7 @@ export const mergeSaleRefundOperations = (
       || typeof event.createdBy !== 'string' || !event.createdBy.trim()
       || typeof event.createdAt !== 'string' || !Number.isFinite(Date.parse(event.createdAt))
       || !before || !after || before.status !== 'complete' || after.status !== 'refunded'
+      || after.refundOperationId !== event.id
       || (before.syncId || before.id) !== event.saleId
       || (after.syncId || after.id) !== event.saleId
       || !Array.isArray(movements) || movements.length === 0
