@@ -14,6 +14,7 @@ const record = (overrides = {}) => ({
   receipt: { id: 'receipt-1', idempotencyKey: 'purchase-receipt:po-1:receipt-1' },
   order: { id: 'po-1', status: 'partially_received' },
   products: [{ id: 'product-1', stockQuantity: 8 }],
+  productsBefore: [{ id: 'product-1', stockQuantity: 6 }],
   ledgerEntry: { id: 'ledger-1', sourceId: 'receipt-1' },
   ...overrides
 });
