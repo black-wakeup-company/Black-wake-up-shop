@@ -24,7 +24,7 @@ import { buildPurchaseReceiptSyncMutation } from '../services/purchaseReceiptSyn
 import { mergePurchaseReceiptOperations } from '../services/purchaseReceiptHydration';
 import { storeDataService } from '../services/storeDataService';
 import { buildSaleOperationMutation } from '../services/saleOperationSyncMutation';
-import { mergeSaleOperations } from '../services/saleOperationHydration';
+import { mergeRemoteProductSnapshots, mergeSaleOperations } from '../services/saleOperationHydration';
 import { buildCustomerDebtSyncMutation } from '../services/customerDebtSyncMutation';
 import { mergeCustomerDebtOperations } from '../services/customerDebtHydration';
 import { buildSaleRefundSyncMutation } from '../services/saleRefundSyncMutation';
@@ -713,10 +713,11 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
       if (!user || !user.emailVerified) return;
       inFlight = true;
       try {
-        const [remoteSales, remoteDebtOperations, remoteRefundOperations] = await Promise.all([
+        const [remoteSales, remoteDebtOperations, remoteRefundOperations, remoteProducts] = await Promise.all([
           storeDataService.listSaleOperations(storeId, user),
           storeDataService.listCustomerDebtOperations(storeId, user),
-          storeDataService.listSaleRefundOperations(storeId, user)
+          storeDataService.listSaleRefundOperations(storeId, user),
+          storeDataService.list(storeId, 'products', user)
         ]);
         if (cancelled || auth.currentUser?.uid !== user.uid) return;
         const saleMerged = mergeSaleOperations({
@@ -728,15 +729,21 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
           customers: mergeCustomerDebtOperations(saleMerged.customers, remoteDebtOperations)
         };
         const merged = mergeSaleRefundOperations(debtMerged, remoteRefundOperations);
+        const mergedProducts = mergeRemoteProductSnapshots(
+          JSON.parse(localStorage.getItem(storageKey('PRODUCTS')) || '[]') as Product[],
+          remoteProducts
+        );
         if (cancelled || auth.currentUser?.uid !== user.uid) return;
+        localStorage.setItem(storageKey('PRODUCTS'), JSON.stringify(mergedProducts));
         localStorage.setItem(storageKey('SALES'), JSON.stringify(merged.sales));
         localStorage.setItem(storageKey('CUSTOMERS'), JSON.stringify(merged.customers));
+        setProducts(mergedProducts);
         setSales(merged.sales);
         setCustomers(merged.customers);
       } catch (error) {
         console.warn('Sale operation cloud hydration deferred; local data preserved.', error);
         if (!cancelled) showToast(
-          'Ventes ou soldes clients distants incohérents : les données locales sont conservées.',
+          'Ventes, soldes clients ou stocks distants incohérents : les données locales sont conservées.',
           'warning'
         );
       } finally {
