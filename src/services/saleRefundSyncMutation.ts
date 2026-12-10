@@ -1,0 +1,112 @@
+import type { Customer, Sale, StockMovement } from '../types/boutique';
+import type { PendingSyncMutation } from './syncOutbox';
+
+const stripUndefined = (value: unknown): unknown => {
+  if (Array.isArray(value)) return value.map(stripUndefined);
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value as Record<string, unknown>)
+      .filter(([, item]) => item !== undefined)
+      .map(([key, item]) => [key, stripUndefined(item)]));
+  }
+  return value;
+};
+
+export interface SaleRefundSyncInput {
+  storeId: string;
+  actorUid: string;
+  refundId: string;
+  date: string;
+  saleBefore: Sale;
+  saleAfter: Sale;
+  customerBefore?: Customer;
+  customerAfter?: Customer;
+}
+
+/** Build an immutable refund event; the adapter applies all linked documents atomically. */
+export const buildSaleRefundSyncMutation = (input: SaleRefundSyncInput): PendingSyncMutation => {
+  const { saleBefore: before, saleAfter: after, customerBefore, customerAfter } = input;
+  const storeId = input.storeId.trim();
+  const actorUid = input.actorUid.trim();
+  const refundId = input.refundId.trim();
+  const saleKey = before.syncId || before.id;
+
+  if (!storeId || storeId.includes('/') || !actorUid || actorUid.includes('/')) {
+    throw new Error('Boutique ou auteur invalide pour le remboursement.');
+  }
+  if (!refundId || refundId !== input.refundId || refundId.includes('/')
+    || !Number.isFinite(Date.parse(input.date))) {
+    throw new Error('Identifiant ou date de remboursement invalide.');
+  }
+  if (!saleKey || saleKey.includes('/') || before.status !== 'complete'
+    || after.status !== 'refunded' || (after.syncId || after.id) !== saleKey
+    || after.id !== before.id || after.date !== before.date || after.total !== before.total
+    || after.items.length !== before.items.length) {
+    throw new Error('La vente ne peut pas être remboursée ou son instantané a été altéré.');
+  }
+  if (Boolean(customerBefore) !== Boolean(customerAfter)
+    || Boolean(before.customerId) !== Boolean(customerBefore)) {
+    throw new Error('Les états client avant/après du remboursement sont incomplets.');
+  }
+
+  if (customerBefore && customerAfter) {
+    const expectedDebt = before.paymentMethod === 'credit'
+      ? customerBefore.debtBalance - before.total
+      : customerBefore.debtBalance;
+    if (customerBefore.id !== before.customerId || customerAfter.id !== before.customerId
+      || customerAfter.createdAt !== customerBefore.createdAt
+      || customerAfter.revision !== (customerBefore.revision ?? 0) + 1
+      || customerAfter.totalSpent !== Math.max(0, customerBefore.totalSpent - before.total)
+      || customerAfter.ordersCount !== Math.max(0, customerBefore.ordersCount - 1)
+      || customerAfter.loyaltyPoints !== Math.max(0, customerBefore.loyaltyPoints - Math.floor(before.total / 5))
+      || customerAfter.debtBalance !== expectedDebt) {
+      throw new Error('La fiche client ne correspond pas aux conséquences du remboursement.');
+    }
+    if (before.paymentMethod === 'credit' && customerBefore.debtBalance < before.total) {
+      throw new Error('La dette a déjà été partiellement ou totalement réglée. Un remboursement client avec avoir doit être traité séparément.');
+    }
+  }
+
+  const quantities = new Map<string, number>();
+  for (const item of before.items) {
+    if (!item.productId || item.productId.includes('/')
+      || !Number.isSafeInteger(item.quantity) || item.quantity <= 0) {
+      throw new Error('Ligne de vente invalide pour la réintégration du stock.');
+    }
+    quantities.set(item.productId, (quantities.get(item.productId) ?? 0) + item.quantity);
+  }
+  const stockMovements: StockMovement[] = [...quantities.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([productId, quantity]) => ({
+      id: `refund-${refundId}-${productId}`,
+      productId,
+      quantityDelta: quantity,
+      reason: 'refund',
+      referenceId: saleKey,
+      createdAt: input.date,
+      createdBy: actorUid
+    }));
+
+  const payload: Record<string, unknown> = {
+    id: refundId,
+    saleId: saleKey,
+    saleBefore: stripUndefined({ ...before }),
+    saleAfter: stripUndefined({ ...after }),
+    stockMovements,
+    createdAt: input.date,
+    createdBy: actorUid
+  };
+  if (customerBefore && customerAfter) {
+    payload.customerBefore = stripUndefined({ ...customerBefore });
+    payload.customerAfter = stripUndefined({ ...customerAfter });
+  }
+  return {
+    id: `sale-refund-create:${refundId}`,
+    storeId,
+    entity: 'saleRefundOperations',
+    operation: 'create',
+    documentId: refundId,
+    payload,
+    createdAt: input.date,
+    attempts: 0
+  };
+};
