@@ -44,6 +44,9 @@ jobs:
       - name: Sale sync mutation tests
         run: npm run test:sale-sync
 
+      - name: Sale and product hydration tests
+        run: npm run test:sale-operation-hydration
+
       - name: Atomic sale enqueue tests
         run: npm run test:enqueue-sale
 
