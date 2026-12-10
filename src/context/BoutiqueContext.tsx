@@ -27,6 +27,8 @@ import { buildSaleOperationMutation } from '../services/saleOperationSyncMutatio
 import { mergeSaleOperations } from '../services/saleOperationHydration';
 import { buildCustomerDebtSyncMutation } from '../services/customerDebtSyncMutation';
 import { mergeCustomerDebtOperations } from '../services/customerDebtHydration';
+import { buildSaleRefundSyncMutation } from '../services/saleRefundSyncMutation';
+import { mergeSaleRefundOperations } from '../services/saleRefundHydration';
 import { createAdminPinVerifier, verifyAdminPin } from '../utils/adminPinCrypto';
 import { migrateCashierPin, verifyCashierPin } from '../utils/cashierPin';
 import { canPerformManagementAction, isEligibleStaffAdministrator, isLastActiveAdministrator, ManagementCapability } from '../utils/accessControl';
@@ -136,7 +138,7 @@ interface BoutiqueContextType {
     changeCurrency?: 'FC' | 'USD';
     notes?: string;
   }) => Promise<Sale | null>;
-  refundSale: (saleId: string) => void;
+  refundSale: (saleId: string) => Promise<void>;
   lastCompletedSale: Sale | null;
   setLastCompletedSale: (sale: Sale | null) => void;
 
@@ -695,19 +697,21 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
       if (!user || !user.emailVerified) return;
       inFlight = true;
       try {
-        const [remoteSales, remoteDebtOperations] = await Promise.all([
+        const [remoteSales, remoteDebtOperations, remoteRefundOperations] = await Promise.all([
           storeDataService.listSaleOperations(storeId, user),
-          storeDataService.listCustomerDebtOperations(storeId, user)
+          storeDataService.listCustomerDebtOperations(storeId, user),
+          storeDataService.listSaleRefundOperations(storeId, user)
         ]);
         if (cancelled || auth.currentUser?.uid !== user.uid) return;
         const saleMerged = mergeSaleOperations({
           sales: JSON.parse(localStorage.getItem(storageKey('SALES')) || '[]') as Sale[],
           customers: JSON.parse(localStorage.getItem(storageKey('CUSTOMERS')) || '[]') as Customer[]
         }, remoteSales);
-        const merged = {
+        const debtMerged = {
           sales: saleMerged.sales,
           customers: mergeCustomerDebtOperations(saleMerged.customers, remoteDebtOperations)
         };
+        const merged = mergeSaleRefundOperations(debtMerged, remoteRefundOperations);
         if (cancelled || auth.currentUser?.uid !== user.uid) return;
         localStorage.setItem(storageKey('SALES'), JSON.stringify(merged.sales));
         localStorage.setItem(storageKey('CUSTOMERS'), JSON.stringify(merged.customers));
@@ -2088,52 +2092,81 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
     return newSale;
   };
 
-  const refundSale = (saleId: string) => {
+  const refundSale = async (saleId: string): Promise<void> => {
     if (!requireAdminAccess('sales:refund', 'le remboursement des ventes')) return;
-    const sale = sales.find((s) => s.id === saleId);
-    if (!sale) return;
-
-    if (sale.status === 'refunded') {
-      showToast('Cette vente a déjà été remboursée', 'warning');
+    if (!saleRecoveryReady) {
+      showToast('Récupération des données en cours. Réessayez dans un instant.', 'warning');
       return;
     }
-
-    setSales((prev) =>
-      prev.map((s) => (s.id === saleId ? { ...s, status: 'refunded' } : s))
-    );
-
-    setProducts((prev) =>
-      prev.map((p) => {
-        const returnedItem = sale.items.find((it) => it.productId === p.id);
-        if (returnedItem) {
-          return {
-            ...p,
-            stockQuantity: p.stockQuantity + returnedItem.quantity
-          };
-        }
-        return p;
-      })
-    );
-
-    if (sale.customerId) {
-      const pointsDeducted = Math.floor(sale.total / 5);
-      setCustomers((prev) =>
-        prev.map((c) => {
-          if (c.id === sale.customerId) {
-            return {
-              ...c,
-              totalSpent: Math.max(0, c.totalSpent - sale.total),
-              ordersCount: Math.max(0, c.ordersCount - 1),
-              loyaltyPoints: Math.max(0, c.loyaltyPoints - pointsDeducted),
-              debtBalance: sale.paymentMethod === 'credit' ? Math.max(0, c.debtBalance - sale.total) : c.debtBalance
-            };
-          }
-          return c;
-        })
-      );
+    const sale = sales.find(item => item.id === saleId);
+    if (!sale) {
+      showToast('Vente introuvable.', 'warning');
+      return;
     }
-
-    showToast(`Vente ${saleId} remboursée et stock réintégré`, 'info');
+    if (sale.status === 'refunded') {
+      showToast('Cette vente a déjà été remboursée.', 'warning');
+      return;
+    }
+    const saleKey = sale.syncId || sale.id;
+    const date = new Date().toISOString();
+    const saleAfter: Sale = { ...sale, status: 'refunded' };
+    const customerBefore = sale.customerId
+      ? customers.find(customer => customer.id === sale.customerId)
+      : undefined;
+    if (sale.customerId && !customerBefore) {
+      showToast('La fiche client liée à cette vente est introuvable.', 'error');
+      return;
+    }
+    const customerAfter: Customer | undefined = customerBefore ? {
+      ...customerBefore,
+      totalSpent: Math.max(0, customerBefore.totalSpent - sale.total),
+      ordersCount: Math.max(0, customerBefore.ordersCount - 1),
+      loyaltyPoints: Math.max(0, customerBefore.loyaltyPoints - Math.floor(sale.total / 5)),
+      debtBalance: sale.paymentMethod === 'credit'
+        ? customerBefore.debtBalance - sale.total
+        : customerBefore.debtBalance,
+      revision: (customerBefore.revision ?? 0) + 1
+    } : undefined;
+    const quantities = new Map<string, number>();
+    for (const item of sale.items) {
+      quantities.set(item.productId, (quantities.get(item.productId) ?? 0) + item.quantity);
+    }
+    const nextProducts = products.map(product => {
+      const returned = quantities.get(product.id) ?? 0;
+      return returned ? { ...product, stockQuantity: product.stockQuantity + returned } : product;
+    });
+    const nextSales = sales.map(item => item.id === saleId ? saleAfter : item);
+    const nextCustomers = customerAfter
+      ? customers.map(customer => customer.id === customerAfter.id ? customerAfter : customer)
+      : customers;
+    try {
+      if (isTenant) {
+        const actorUid = auth.currentUser?.uid;
+        if (!storeId || !actorUid) throw new Error('Session boutique invalide : remboursement non enregistré.');
+        const refundId = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID()
+          : 'refund-' + Date.now() + '-' + Math.random().toString(36).slice(2);
+        const mutation = buildSaleRefundSyncMutation({
+          storeId, actorUid, refundId, date,
+          saleBefore: sale, saleAfter, customerBefore, customerAfter
+        });
+        // Durable outbox first: no local refund is applied unless its intent is secured.
+        await syncOutbox.enqueue(mutation);
+      }
+      localStorage.setItem(storageKey('PRODUCTS'), JSON.stringify(nextProducts));
+      localStorage.setItem(storageKey('SALES'), JSON.stringify(nextSales));
+      if (customerAfter) localStorage.setItem(storageKey('CUSTOMERS'), JSON.stringify(nextCustomers));
+      setProducts(nextProducts);
+      setSales(nextSales);
+      if (customerAfter) {
+        setCustomers(nextCustomers);
+        if (selectedCustomer?.id === customerAfter.id) setSelectedCustomer(customerAfter);
+      }
+      if (isTenant) requestSyncNow();
+      showToast(`Vente ${saleId} remboursée et stock réintégré.`, 'success');
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Impossible de sécuriser le remboursement.', 'error');
+    }
   };
 
   // Expenses
