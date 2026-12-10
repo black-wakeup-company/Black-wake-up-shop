@@ -82,6 +82,12 @@ jobs:
       - name: Customer debt hydration tests
         run: npm run test:customer-debt-hydration
 
+      - name: Sale refund sync mutation tests
+        run: npm run test:sale-refund-sync
+
+      - name: Sale refund hydration tests
+        run: npm run test:sale-refund-hydration
+
       - name: Purchase receipt planner tests
         run: npm run test:purchase-receipt
 
