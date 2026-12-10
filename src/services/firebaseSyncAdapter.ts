@@ -46,6 +46,54 @@ const validatePayload = (
     return payload;
   }
 
+  if (mutation.entity === 'saleRefundOperations') {
+    const before = payload.saleBefore as Record<string, unknown> | undefined;
+    const after = payload.saleAfter as Record<string, unknown> | undefined;
+    const customerBefore = payload.customerBefore as Record<string, unknown> | undefined;
+    const customerAfter = payload.customerAfter as Record<string, unknown> | undefined;
+    const movements = payload.stockMovements as Record<string, unknown>[] | undefined;
+    if (mutation.operation !== 'create' || payload.id !== mutation.documentId
+      || payload.createdBy !== actor.uid || payload.createdAt !== mutation.createdAt
+      || typeof payload.saleId !== 'string' || !payload.saleId.trim()
+      || !before || !after || before.status !== 'complete' || after.status !== 'refunded'
+      || (before.syncId || before.id) !== payload.saleId || (after.syncId || after.id) !== payload.saleId
+      || before.id !== after.id || before.date !== after.date || before.total !== after.total
+      || JSON.stringify(before.items) !== JSON.stringify(after.items)
+      || !Array.isArray(movements) || movements.length === 0
+      || Boolean(customerBefore) !== Boolean(customerAfter)
+      || Boolean(before.customerId) !== Boolean(customerBefore)) {
+      throw new Error('Agrégat de remboursement invalide.');
+    }
+    if (customerBefore && customerAfter) {
+      const expectedDebt = before.paymentMethod === 'credit'
+        ? Number(customerBefore.debtBalance) - Number(before.total)
+        : Number(customerBefore.debtBalance);
+      if (customerBefore.id !== before.customerId || customerAfter.id !== before.customerId
+        || customerAfter.createdAt !== customerBefore.createdAt
+        || customerAfter.revision !== Number(customerBefore.revision ?? 0) + 1
+        || customerAfter.totalSpent !== Math.max(0, Number(customerBefore.totalSpent) - Number(before.total))
+        || customerAfter.ordersCount !== Math.max(0, Number(customerBefore.ordersCount) - 1)
+        || customerAfter.loyaltyPoints !== Math.max(0, Number(customerBefore.loyaltyPoints) - Math.floor(Number(before.total) / 5))
+        || customerAfter.debtBalance !== expectedDebt
+        || (before.paymentMethod === 'credit' && Number(customerBefore.debtBalance) < Number(before.total))) {
+        throw new Error('Instantané client invalide dans le remboursement.');
+      }
+    }
+    const seen = new Set<string>();
+    for (const movement of movements) {
+      if (typeof movement.id !== 'string' || !movement.id.trim() || movement.id.includes('/')
+        || seen.has(movement.id) || movement.createdBy !== actor.uid
+        || movement.reason !== 'refund' || movement.referenceId !== payload.saleId
+        || typeof movement.productId !== 'string' || !movement.productId.trim()
+        || typeof movement.quantityDelta !== 'number' || !Number.isSafeInteger(movement.quantityDelta)
+        || movement.quantityDelta <= 0 || movement.createdAt !== mutation.createdAt) {
+        throw new Error('Mouvement de stock invalide dans le remboursement.');
+      }
+      seen.add(movement.id);
+    }
+    return payload;
+  }
+
   if (mutation.entity === 'customerDebtOperations') {
     const before = payload.customerBefore as Record<string, unknown> | undefined;
     const after = payload.customerAfter as Record<string, unknown> | undefined;
@@ -227,6 +275,50 @@ export const createFirebaseSyncAdapter = (database: Firestore = db): SyncAdapter
       throw new Error(
         'Synchronisation bloquée : seules les créations et les modifications versionnées de produits, clients et fournisseurs sont autorisées.'
       );
+    }
+
+    if (mutation.entity === 'saleRefundOperations') {
+      const aggregate = validatePayload(mutation, actor);
+      const saleBefore = aggregate.saleBefore as Record<string, unknown>;
+      const saleAfter = aggregate.saleAfter as Record<string, unknown>;
+      const customerBefore = aggregate.customerBefore as Record<string, unknown> | undefined;
+      const customerAfter = aggregate.customerAfter as Record<string, unknown> | undefined;
+      const movements = aggregate.stockMovements as Record<string, unknown>[];
+      const operationRef = doc(database, 'stores', mutation.storeId, 'saleRefundOperations', mutation.documentId);
+      const saleRef = doc(database, 'stores', mutation.storeId, 'sales', String(aggregate.saleId));
+      const movementRefs = movements.map(item =>
+        doc(database, 'stores', mutation.storeId, 'stockMovements', String(item.id))
+      );
+      const customerRef = customerBefore
+        ? doc(database, 'stores', mutation.storeId, 'customers', String(customerBefore.id))
+        : undefined;
+      await runTransaction(database, async transaction => {
+        const operationSnapshot = await transaction.get(operationRef);
+        if (operationSnapshot.exists()) {
+          if (samePayload(operationSnapshot.data(), aggregate)) return;
+          throw new Error('Conflit : cet événement de remboursement existe déjà avec un autre contenu.');
+        }
+        const saleSnapshot = await transaction.get(saleRef);
+        const movementSnapshots = [];
+        for (const reference of movementRefs) movementSnapshots.push(await transaction.get(reference));
+        const customerSnapshot = customerRef ? await transaction.get(customerRef) : undefined;
+        if (!saleSnapshot.exists() || !samePayload(saleSnapshot.data(), saleBefore)) {
+          throw new Error('Conflit : la vente distante a changé ou n’existe pas.');
+        }
+        if (movementSnapshots.some(snapshot => snapshot.exists())) {
+          throw new Error('Conflit : un mouvement de stock de ce remboursement existe déjà.');
+        }
+        if (customerBefore && customerAfter && customerSnapshot) {
+          if (!customerSnapshot.exists() || !samePayload(customerSnapshot.data(), customerBefore)) {
+            throw new Error('Conflit : la fiche client a changé depuis la préparation du remboursement.');
+          }
+          transaction.set(customerRef!, customerAfter);
+        }
+        transaction.update(saleRef, { ...saleAfter });
+        movementRefs.forEach((reference, index) => transaction.set(reference, movements[index]));
+        transaction.set(operationRef, aggregate);
+      });
+      return;
     }
 
     if (mutation.entity === 'customerDebtOperations') {
