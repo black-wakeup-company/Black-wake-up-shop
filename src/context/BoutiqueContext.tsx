@@ -2123,6 +2123,7 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
       showToast('Cette vente a déjà été remboursée.', 'warning');
       return;
     }
+    const saleKey = sale.syncId || sale.id;
     const date = new Date().toISOString();
     const saleAfter: Sale = { ...sale, status: 'refunded' };
     const customerBefore = sale.customerId
