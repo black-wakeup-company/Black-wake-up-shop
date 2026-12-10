@@ -88,6 +88,9 @@ jobs:
       - name: Sale refund hydration tests
         run: npm run test:sale-refund-hydration
 
+      - name: Sale refund recovery journal tests
+        run: npm run test:sale-refund-journal
+
       - name: Purchase receipt planner tests
         run: npm run test:purchase-receipt
 
