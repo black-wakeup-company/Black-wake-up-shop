@@ -2124,8 +2124,11 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
       return;
     }
     const saleKey = sale.syncId || sale.id;
+    const refundId = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : 'refund-' + Date.now() + '-' + Math.random().toString(36).slice(2);
     const date = new Date().toISOString();
-    const saleAfter: Sale = { ...sale, status: 'refunded' };
+    const saleAfter: Sale = { ...sale, status: 'refunded', refundOperationId: refundId };
     const customerBefore = sale.customerId
       ? customers.find(customer => customer.id === sale.customerId)
       : undefined;
@@ -2171,9 +2174,6 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
       if (isTenant) {
         const actorUid = auth.currentUser?.uid;
         if (!storeId || !actorUid) throw new Error('Session boutique invalide : remboursement non enregistré.');
-        const refundId = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-          ? crypto.randomUUID()
-          : 'refund-' + Date.now() + '-' + Math.random().toString(36).slice(2);
         const mutation = buildSaleRefundSyncMutation({
           storeId, actorUid, refundId, date,
           saleBefore: sale, saleAfter, customerBefore, customerAfter
