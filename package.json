@@ -37,6 +37,7 @@
     "test:customer-debt-hydration": "node --import tsx --test tests/customer-debt-hydration.test.mjs",
     "test:sale-refund-sync": "node --import tsx --test tests/sale-refund-sync-mutation.test.mjs",
     "test:sale-refund-hydration": "node --import tsx --test tests/sale-refund-hydration.test.mjs",
+    "test:sale-refund-journal": "node --import tsx --test tests/sale-refund-journal.test.mjs",
     "test:purchase-order-sync": "node --import tsx --test tests/purchase-order-sync.test.mjs",
     "test:purchase-receipt-sync": "node --experimental-strip-types --test tests/purchase-receipt-sync.test.mjs"
   },
