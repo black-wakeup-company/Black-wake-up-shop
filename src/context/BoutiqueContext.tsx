@@ -28,6 +28,7 @@ import { mergeRemoteProductSnapshots, mergeSaleOperations } from '../services/sa
 import { buildCustomerDebtSyncMutation } from '../services/customerDebtSyncMutation';
 import { mergeCustomerDebtOperations } from '../services/customerDebtHydration';
 import { buildSaleRefundSyncMutation } from '../services/saleRefundSyncMutation';
+import { buildStockAdjustmentMutation } from '../services/stockAdjustmentSyncMutation';
 import { mergeSaleRefundOperations } from '../services/saleRefundHydration';
 import { createAdminPinVerifier, verifyAdminPin } from '../utils/adminPinCrypto';
 import { migrateCashierPin, verifyCashierPin } from '../utils/cashierPin';
@@ -107,7 +108,7 @@ interface BoutiqueContextType {
   addProduct: (product: Omit<Product, 'id' | 'createdAt'>) => void;
   updateProduct: (id: string, product: Partial<Product>) => void;
   deleteProduct: (id: string) => void;
-  adjustStock: (id: string, delta: number, reason?: string) => void;
+  adjustStock: (id: string, delta: number, reason?: string) => Promise<void>;
 
   // Cart / POS
   cart: CartItem[];
@@ -1335,20 +1336,38 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
     showToast(`Article "${prod?.name || id}" supprimé`, 'info');
   };
 
-  const adjustStock = (id: string, delta: number, reason?: string) => {
+  const adjustStock = async (id: string, delta: number, reason?: string): Promise<void> => {
     if (!requireAdminAccess('inventory:adjust', 'l’ajustement du stock')) return;
-    setProducts((prev) =>
-      prev.map((p) => {
-        if (p.id === id) {
-          const newQty = Math.max(0, p.stockQuantity + delta);
-          return { ...p, stockQuantity: newQty };
-        }
-        return p;
-      })
-    );
-    const prod = products.find((p) => p.id === id);
+    const productBefore = products.find(product => product.id === id);
+    if (!productBefore) {
+      showToast('Article introuvable : ajustement annulé.', 'warning');
+      return;
+    }
+    const actorUid = auth.currentUser?.uid;
+    if (!actorUid) {
+      showToast('Session utilisateur absente : ajustement annulé.', 'error');
+      return;
+    }
+    const createdAt = new Date().toISOString();
+    const operationId = `stock-adjustment:${typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`}`;
+    let mutation;
+    try {
+      mutation = buildStockAdjustmentMutation({
+        storeId: storeId || '', actorUid, productBefore, delta,
+        reason: reason?.trim() || 'Ajustement manuel', createdAt, operationId
+      });
+      // The durable outbox is written before changing the local product snapshot.
+      if (isTenant && storeId) await syncOutbox.enqueue(mutation);
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Ajustement de stock invalide.', 'warning');
+      return;
+    }
+    const productAfter = mutation.payload?.productAfter as Product;
+    setProducts(prev => prev.map(product => product.id === id ? productAfter : product));
+    setCart(prev => prev.map(item => item.product.id === id ? { ...item, product: productAfter } : item));
+    if (isTenant && storeId) requestSyncNow();
     showToast(
-      `Stock ajusté pour ${prod?.name}: ${delta > 0 ? '+' : ''}${delta} ${reason ? `(${reason})` : ''}`,
+      `Stock ajusté pour ${productBefore.name}: ${delta > 0 ? '+' : ''}${delta} (${reason?.trim() || 'Ajustement manuel'})`,
       'success'
     );
   };
