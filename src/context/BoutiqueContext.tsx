@@ -2035,7 +2035,7 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
     const nextProducts = products.map((product) => {
       const itemSold = cart.find((item) => item.product.id === product.id);
       return itemSold
-        ? { ...product, stockQuantity: Math.max(0, product.stockQuantity - itemSold.quantity) }
+        ? { ...product, stockQuantity: Math.max(0, product.stockQuantity - itemSold.quantity), revision: (product.revision ?? 0) + 1, lastStockOperationId: syncId }
         : product;
     });
     const nextCustomers = selectedCustomer
@@ -2072,7 +2072,9 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
           throw new Error('La fiche client sélectionnée est introuvable dans les données locales.');
         }
         const mutation = buildSaleOperationMutation({
-          storeId, actorUid, sale: newSale, customerBefore, customerAfter
+          storeId, actorUid, sale: newSale, customerBefore, customerAfter,
+          productsBefore: products.filter(product => cart.some(item => item.product.id === product.id)),
+          productsAfter: nextProducts.filter(product => cart.some(item => item.product.id === product.id))
         });
         const mutations = [mutation];
         await syncOutbox.commitSale(mutations, {
@@ -2164,7 +2166,7 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
     }
     const nextProducts = products.map(product => {
       const returned = quantities.get(product.id) ?? 0;
-      return returned ? { ...product, stockQuantity: product.stockQuantity + returned } : product;
+      return returned ? { ...product, stockQuantity: product.stockQuantity + returned, revision: (product.revision ?? 0) + 1, lastStockOperationId: refundId } : product;
     });
     const nextSales = sales.map(item => item.id === saleId ? saleAfter : item);
     const nextCustomers = customerAfter
@@ -2176,7 +2178,9 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
         if (!storeId || !actorUid) throw new Error('Session boutique invalide : remboursement non enregistré.');
         const mutation = buildSaleRefundSyncMutation({
           storeId, actorUid, refundId, date,
-          saleBefore: sale, saleAfter, customerBefore, customerAfter
+          saleBefore: sale, saleAfter, customerBefore, customerAfter,
+          productsBefore: products.filter(product => quantities.has(product.id)),
+          productsAfter: nextProducts.filter(product => quantities.has(product.id))
         });
         // Persist the recovery snapshot and remote intent atomically before changing local collections.
         await syncOutbox.commitSaleRefund(mutation, {
