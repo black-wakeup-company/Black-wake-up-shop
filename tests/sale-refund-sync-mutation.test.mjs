@@ -49,7 +49,7 @@ test('rejects a credit refund when the sale has no customer snapshot', () => {
   assert.throws(() => buildSaleRefundSyncMutation({
     storeId: 'store-1', actorUid: 'uid-1', refundId: 'refund-credit-no-customer',
     date: '2026-12-10T10:00:00.000Z',
-    saleBefore: creditSale, saleAfter: { ...creditSale, status: 'refunded' }
+    saleBefore: creditSale, saleAfter: { ...creditSale, status: 'refunded', refundOperationId: 'refund-credit-no-customer' }
   }), /doit conserver sa fiche client/);
 });
 
@@ -58,7 +58,7 @@ test('rejects credit refund when the debt was already settled', () => {
   assert.throws(() => buildSaleRefundSyncMutation({
     storeId: 'store-1', actorUid: 'uid-1', refundId: 'refund-credit',
     date: '2026-12-10T10:00:00.000Z',
-    saleBefore: creditSale, saleAfter: { ...creditSale, status: 'refunded', refundOperationId: 'refund-credit-no-customer' },
+    saleBefore: creditSale, saleAfter: { ...creditSale, status: 'refunded', refundOperationId: 'refund-credit' },
     customerBefore: { ...customerBefore, debtBalance: 10 },
     customerAfter: { ...customerBefore, debtBalance: 0, totalSpent: 77, ordersCount: 3, loyaltyPoints: 26, revision: 3 }
   }), /dette a déjà été/);
