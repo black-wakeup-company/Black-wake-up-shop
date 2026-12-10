@@ -21,18 +21,27 @@ const customerBefore = {
   createdAt: '2026-12-01T10:00:00.000Z', revision: 2
 };
 const customerAfter = { ...customerBefore, totalSpent: 77, ordersCount: 3, loyaltyPoints: 26, revision: 3 };
+const productsBefore = [
+  { id: 'p1', name: 'Produit 1', stockQuantity: 5, revision: 0 },
+  { id: 'p2', name: 'Produit 2', stockQuantity: 3, revision: 0 }
+];
+const productsAfter = (operationId = 'refund-42') => [
+  { id: 'p1', name: 'Produit 1', stockQuantity: 8, revision: 1, lastStockOperationId: operationId },
+  { id: 'p2', name: 'Produit 2', stockQuantity: 4, revision: 1, lastStockOperationId: operationId }
+];
 
 test('builds one immutable refund with aggregated positive stock movements and customer reversal', () => {
   const mutation = buildSaleRefundSyncMutation({
     storeId: 'store-1', actorUid: 'uid-1', refundId: 'refund-42',
     date: '2026-12-10T10:00:00.000Z',
     saleBefore: sale, saleAfter: { ...sale, status: 'refunded', refundOperationId: 'refund-42' },
-    customerBefore, customerAfter
+    customerBefore, customerAfter, productsBefore, productsAfter()
   });
   assert.equal(mutation.entity, 'saleRefundOperations');
   assert.equal(mutation.payload.stockMovements.length, 2);
   assert.deepEqual(mutation.payload.stockMovements.map(m => m.quantityDelta), [3, 1]);
   assert.equal(mutation.payload.customerAfter.totalSpent, 77);
+  assert.deepEqual(mutation.payload.stockDeltas, { p1: 3, p2: 1 });
 });
 
 test('rejects duplicate refund attempt after the sale is already refunded', () => {
