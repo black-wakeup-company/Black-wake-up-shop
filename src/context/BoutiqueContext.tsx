@@ -2133,6 +2133,10 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
       showToast('La fiche client liée à cette vente est introuvable.', 'error');
       return;
     }
+    if (sale.paymentMethod === 'credit' && !customerBefore) {
+      showToast('Cette vente à crédit ne possède pas de fiche client vérifiable. Remboursement bloqué.', 'error');
+      return;
+    }
     if (sale.paymentMethod === 'credit' && customerBefore && customerBefore.debtBalance < sale.total) {
       showToast('Cette dette a déjà été partiellement ou totalement réglée. Le remboursement exige un traitement d’avoir client.', 'warning');
       return;
