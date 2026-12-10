@@ -605,7 +605,8 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
           await syncOutbox.enqueue(buildPurchaseReceiptSyncMutation({
             storeId, actorUid: receiptActorUid,
             receipt: recoveredReceipt, order: recoveredOrder,
-            products: recoveredProducts, ledgerEntry: recoveredLedgerEntry
+            products: recoveredProducts, productsBefore: record.productsBefore as Product[],
+            ledgerEntry: recoveredLedgerEntry
           }));
           requestSyncNow();
           await purchaseReceiptJournal.complete(storeId, record.idempotencyKey);
@@ -1725,6 +1726,7 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
         receipt: plan.receipt as unknown as Record<string, unknown>,
         order: plan.order as unknown as Record<string, unknown>,
         products: plan.products as unknown as unknown[],
+        productsBefore: products.filter(product => plan.receipt.items.some(item => item.productId === product.id)) as unknown as unknown[],
         ledgerEntry: plan.ledgerEntry as unknown as Record<string, unknown>
       });
 
@@ -1742,7 +1744,9 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
           await syncOutbox.enqueue(buildPurchaseReceiptSyncMutation({
             storeId, actorUid: auth.currentUser.uid,
             receipt: plan.receipt, order: plan.order,
-            products: plan.products, ledgerEntry: plan.ledgerEntry
+            products: plan.products,
+            productsBefore: products.filter(product => plan.receipt.items.some(item => item.productId === product.id)),
+            ledgerEntry: plan.ledgerEntry
           }));
           requestSyncNow();
           await purchaseReceiptJournal.complete(journalStoreId, idempotencyKey);
