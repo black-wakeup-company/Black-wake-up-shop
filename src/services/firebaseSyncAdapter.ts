@@ -58,6 +58,7 @@ const validatePayload = (
       || !before || !after || before.status !== 'complete' || after.status !== 'refunded'
       || (before.syncId || before.id) !== payload.saleId || (after.syncId || after.id) !== payload.saleId
       || before.id !== after.id || before.date !== after.date || before.total !== after.total
+      || after.refundOperationId !== mutation.documentId
       || JSON.stringify(before.items) !== JSON.stringify(after.items)
       || !Array.isArray(movements) || movements.length === 0
       || Boolean(customerBefore) !== Boolean(customerAfter)
