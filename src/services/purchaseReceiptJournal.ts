@@ -5,6 +5,7 @@ export interface PurchaseReceiptCommitJournalRecord {
   receipt: Record<string, unknown>;
   order: Record<string, unknown>;
   products: unknown[];
+  productsBefore: unknown[];
   ledgerEntry: Record<string, unknown>;
 }
 
@@ -35,6 +36,9 @@ const validateRecord = (record: PurchaseReceiptCommitJournalRecord): void => {
   }
   if (!Array.isArray(record.products) || record.products.length === 0) {
     throw new Error('Instantané des produits absent du journal de réception.');
+  }
+  if (!Array.isArray(record.productsBefore) || record.productsBefore.length === 0) {
+    throw new Error('Instantané initial des produits absent du journal de réception.');
   }
 };
 
