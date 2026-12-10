@@ -364,10 +364,16 @@ service cloud.firestore {
           && request.resource.data.saleBefore.status == 'complete'
           && request.resource.data.saleAfter.status == 'refunded'
           && request.resource.data.saleBefore.id == request.resource.data.saleAfter.id
-          && request.resource.data.saleBefore.get('syncId', request.resource.data.saleBefore.id) == request.resource.data.saleId
-          && request.resource.data.saleAfter.get('syncId', request.resource.data.saleAfter.id) == request.resource.data.saleId
-          && request.resource.data.saleBefore.items == request.resource.data.saleAfter.items
           && request.resource.data.saleBefore.total == request.resource.data.saleAfter.total
+          && request.resource.data.saleBefore.date == request.resource.data.saleAfter.date
+          && (
+            (request.resource.data.saleBefore.keys().hasAny(['syncId'])
+              && request.resource.data.saleBefore.syncId == request.resource.data.saleId
+              && request.resource.data.saleAfter.syncId == request.resource.data.saleId)
+            || (!request.resource.data.saleBefore.keys().hasAny(['syncId'])
+              && request.resource.data.saleBefore.id == request.resource.data.saleId
+              && request.resource.data.saleAfter.id == request.resource.data.saleId)
+          )
           && request.resource.data.createdAt.size() > 0
           && request.resource.data.stockMovements is list
           && request.resource.data.stockMovements.size() > 0
@@ -606,8 +612,12 @@ service cloud.firestore {
           && resource.data.status == 'complete'
           && request.resource.data.status == 'refunded'
           && existsAfter(/databases/$(database)/documents/stores/$(storeId)/saleRefundOperations/$(request.resource.data.get('syncId', documentId)))
-          && getAfter(/databases/$(database)/documents/stores/$(storeId)/saleRefundOperations/$(request.resource.data.get('syncId', documentId))).data.saleBefore == resource.data
-          && getAfter(/databases/$(database)/documents/stores/$(storeId)/saleRefundOperations/$(request.resource.data.get('syncId', documentId))).data.saleAfter == request.resource.data;
+          && getAfter(/databases/$(database)/documents/stores/$(storeId)/saleRefundOperations/$(request.resource.data.get('syncId', documentId))).data.saleId == request.resource.data.get('syncId', documentId)
+          && getAfter(/databases/$(database)/documents/stores/$(storeId)/saleRefundOperations/$(request.resource.data.get('syncId', documentId))).data.saleBefore.status == resource.data.status
+          && getAfter(/databases/$(database)/documents/stores/$(storeId)/saleRefundOperations/$(request.resource.data.get('syncId', documentId))).data.saleBefore.id == resource.data.id
+          && getAfter(/databases/$(database)/documents/stores/$(storeId)/saleRefundOperations/$(request.resource.data.get('syncId', documentId))).data.saleAfter.status == request.resource.data.status
+          && getAfter(/databases/$(database)/documents/stores/$(storeId)/saleRefundOperations/$(request.resource.data.get('syncId', documentId))).data.saleAfter.id == request.resource.data.id
+          && getAfter(/databases/$(database)/documents/stores/$(storeId)/saleRefundOperations/$(request.resource.data.get('syncId', documentId))).data.saleAfter.total == request.resource.data.total;
         allow delete: if hasRole(storeId, ['owner']);
       }
 
