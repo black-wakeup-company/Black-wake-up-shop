@@ -4,6 +4,8 @@ export interface Product {
   id: string;
   /** Monotonic cloud revision; absent legacy records are treated as revision 0. */
   revision?: number;
+  /** Last immutable sale/refund event applied to this stock snapshot. */
+  lastStockOperationId?: string;
   name: string;
   sku: string;
   barcode: string;
