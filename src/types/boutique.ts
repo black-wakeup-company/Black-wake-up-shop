@@ -74,6 +74,8 @@ export interface Sale {
   changeGiven: number; // in change currency
   changeCurrency: 'FC' | 'USD';
   status: 'complete' | 'refunded';
+  /** Immutable event id that authorized a refund status transition. */
+  refundOperationId?: string;
   notes?: string;
 }
 
