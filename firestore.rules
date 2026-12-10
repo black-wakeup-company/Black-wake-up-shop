@@ -292,12 +292,10 @@ service cloud.firestore {
         allow update: if hasMatchingDocumentId(request.resource.data, documentId, 'products')
           && request.resource.data.get('revision', 0) == resource.data.get('revision', 0) + 1
           && (
-            (hasRole(storeId, ['owner', 'manager']))
+            hasRole(storeId, ['owner', 'manager'])
             || (
               hasRole(storeId, ['owner', 'manager', 'cashier'])
-              && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-                'stockQuantity', 'revision', 'lastStockOperationId'
-              ])
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stockQuantity', 'revision', 'lastStockOperationId'])
               && request.resource.data.lastStockOperationId is string
               && (
                 (
@@ -313,6 +311,15 @@ service cloud.firestore {
                   && getAfter(/databases/$(database)/documents/stores/$(storeId)/saleRefundOperations/$(request.resource.data.lastStockOperationId)).data.productsAfter.get(documentId, null) == request.resource.data
                   && getAfter(/databases/$(database)/documents/stores/$(storeId)/saleRefundOperations/$(request.resource.data.lastStockOperationId)).data.stockDeltas.get(documentId, 0) == request.resource.data.stockQuantity - resource.data.stockQuantity
                   && getAfter(/databases/$(database)/documents/stores/$(storeId)/saleRefundOperations/$(request.resource.data.lastStockOperationId)).data.createdBy == request.auth.uid
+                )
+                || (
+                  hasRole(storeId, ['owner', 'manager'])
+                  && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stockQuantity', 'purchasePrice', 'revision', 'lastStockOperationId'])
+                  && existsAfter(/databases/$(database)/documents/stores/$(storeId)/purchaseReceiptOperations/$(request.resource.data.lastStockOperationId))
+                  && getAfter(/databases/$(database)/documents/stores/$(storeId)/purchaseReceiptOperations/$(request.resource.data.lastStockOperationId)).data.productsBefore.get(documentId, null) == resource.data
+                  && getAfter(/databases/$(database)/documents/stores/$(storeId)/purchaseReceiptOperations/$(request.resource.data.lastStockOperationId)).data.productsAfter.get(documentId, null) == request.resource.data
+                  && getAfter(/databases/$(database)/documents/stores/$(storeId)/purchaseReceiptOperations/$(request.resource.data.lastStockOperationId)).data.stockDeltas.get(documentId, 0) == request.resource.data.stockQuantity - resource.data.stockQuantity
+                  && getAfter(/databases/$(database)/documents/stores/$(storeId)/purchaseReceiptOperations/$(request.resource.data.lastStockOperationId)).data.createdBy == request.auth.uid
                 )
               )
             )
@@ -493,10 +500,12 @@ service cloud.firestore {
         allow read: if hasRole(storeId, ['owner', 'manager']);
         allow create: if hasRole(storeId, ['owner', 'manager'])
           && request.resource.data.keys().hasOnly([
-            'id', 'idempotencyKey', 'receipt', 'order', 'products', 'ledgerEntry', 'createdAt', 'createdBy'
+            'id', 'idempotencyKey', 'receipt', 'order', 'products', 'productsBefore', 'productsAfter',
+            'stockDeltas', 'stockMovements', 'ledgerEntry', 'createdAt', 'createdBy'
           ])
           && request.resource.data.keys().hasAll([
-            'id', 'idempotencyKey', 'receipt', 'order', 'products', 'ledgerEntry', 'createdAt', 'createdBy'
+            'id', 'idempotencyKey', 'receipt', 'order', 'products', 'productsBefore', 'productsAfter',
+            'stockDeltas', 'stockMovements', 'ledgerEntry', 'createdAt', 'createdBy'
           ])
           && request.resource.data.id == operationId
           && request.resource.data.idempotencyKey == operationId
@@ -516,6 +525,15 @@ service cloud.firestore {
           && request.resource.data.products is list
           && request.resource.data.products.size() > 0
           && request.resource.data.products.size() <= 500
+          && request.resource.data.productsBefore is map
+          && request.resource.data.productsAfter is map
+          && request.resource.data.stockDeltas is map
+          && request.resource.data.stockMovements is list
+          && request.resource.data.stockMovements.size() == request.resource.data.receipt.items.size()
+          && request.resource.data.stockMovements.size() <= 200
+          && request.resource.data.productsBefore.keys().size() == request.resource.data.receipt.items.size()
+          && request.resource.data.productsAfter.keys().size() == request.resource.data.receipt.items.size()
+          && request.resource.data.stockDeltas.keys().size() == request.resource.data.receipt.items.size()
           && request.resource.data.ledgerEntry is map
           && request.resource.data.ledgerEntry.sourceId == request.resource.data.receipt.id
           && request.resource.data.ledgerEntry.supplierId == request.resource.data.receipt.supplierId;
