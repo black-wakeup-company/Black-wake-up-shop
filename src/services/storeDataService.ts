@@ -6,6 +6,7 @@ import {
   getDoc,
   getDocs,
   getFirestore,
+  onSnapshot,
   setDoc,
   updateDoc
 } from 'firebase/firestore';
@@ -100,6 +101,27 @@ const storeDocumentRef = (storeId: string, name: StoreCollection, id: string) =>
  * Firestore rules have been deployed and tested.
  */
 export const storeDataService = {
+  /**
+   * Subscribe to tenant product snapshots so stock changes committed by other
+   * devices are reflected without requiring a manual refresh.
+   */
+  subscribeProducts(
+    storeId: string,
+    user: User,
+    onProducts: (products: Product[]) => void,
+    onError: (error: Error) => void
+  ): () => void {
+    requireAuthenticatedUser(user);
+    return onSnapshot(storeCollectionRef(storeId, 'products'), snapshot => {
+      const products = snapshot.docs.map(item => {
+        const data = item.data();
+        assertDocumentIdentity(data, item.id, 'products');
+        return data as Product;
+      });
+      onProducts(products);
+    }, error => onError(error));
+  },
+
   async list<T extends StoreCollection>(
     storeId: string,
     name: T,
