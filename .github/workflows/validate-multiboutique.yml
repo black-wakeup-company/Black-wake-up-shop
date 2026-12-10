@@ -100,6 +100,9 @@ jobs:
       - name: Purchase receipt recovery journal tests
         run: npm run test:purchase-journal
 
+      - name: Stock adjustment synchronization tests
+        run: npm run test:stock-adjustment
+
       - name: Catalog conflict merge preview tests
         run: npm run test:catalog-conflict-merge
 
