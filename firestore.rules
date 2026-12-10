@@ -292,8 +292,7 @@ service cloud.firestore {
         allow update: if hasMatchingDocumentId(request.resource.data, documentId, 'products')
           && request.resource.data.get('revision', 0) == resource.data.get('revision', 0) + 1
           && (
-            (hasRole(storeId, ['owner', 'manager'])
-              && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['stockQuantity', 'lastStockOperationId']))
+            (hasRole(storeId, ['owner', 'manager']))
             || (
               hasRole(storeId, ['owner', 'manager', 'cashier'])
               && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
