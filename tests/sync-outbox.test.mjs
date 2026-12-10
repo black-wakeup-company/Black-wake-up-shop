@@ -96,6 +96,27 @@ test('rejects forbidden operations, malformed payloads and mismatched document t
   );
 });
 
+test('queues sale refund operations as create-only immutable events', async () => {
+  const item = mutation({
+    id: 'sale-refund-create:refund-001',
+    entity: 'saleRefundOperations',
+    operation: 'create',
+    documentId: 'refund-001',
+    payload: {
+      id: 'refund-001', saleId: 'sale-sync-001',
+      saleBefore: { id: 'VTE-2026-0001', syncId: 'sale-sync-001', status: 'complete' },
+      saleAfter: { id: 'VTE-2026-0001', syncId: 'sale-sync-001', status: 'refunded' },
+      stockMovements: [{ id: 'refund-001-p1' }],
+      createdBy: 'uid-1'
+    }
+  });
+  await syncOutbox.enqueue(item);
+  assert.deepEqual(await syncOutbox.listPending(item.storeId), [item]);
+  await assert.rejects(syncOutbox.enqueue({
+    ...item, id: 'sale-refund-update:refund-001', operation: 'update'
+  }), /interdite/);
+});
+
 test('requires a non-negative expected revision for update mutations', async () => {
   const item = mutation({
     id: 'product-update-revision-1',
