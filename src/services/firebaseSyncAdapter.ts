@@ -264,7 +264,7 @@ const validatePayload = (
     const movement=payload.movement as Record<string,unknown>|undefined;
     const delta=payload.quantityDelta;
     if(mutation.operation!=='create'||payload.id!==mutation.documentId||payload.createdBy!==actor.uid
-      ||payload.productId!==mutation.documentId && (!before||payload.productId!==before.id)
+      ||typeof payload.productId!=='string'||!payload.productId.trim()
       ||!before||!after||!movement||typeof payload.reason!=='string'||!payload.reason.trim()
       ||typeof payload.createdAt!=='string'||!Number.isFinite(Date.parse(payload.createdAt))
       ||!Number.isSafeInteger(delta)||delta===0||before.id!==after.id||before.id!==payload.productId
