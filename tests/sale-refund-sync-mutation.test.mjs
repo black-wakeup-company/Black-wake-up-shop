@@ -26,7 +26,7 @@ test('builds one immutable refund with aggregated positive stock movements and c
   const mutation = buildSaleRefundSyncMutation({
     storeId: 'store-1', actorUid: 'uid-1', refundId: 'refund-42',
     date: '2026-12-10T10:00:00.000Z',
-    saleBefore: sale, saleAfter: { ...sale, status: 'refunded' },
+    saleBefore: sale, saleAfter: { ...sale, status: 'refunded', refundOperationId: 'refund-42' },
     customerBefore, customerAfter
   });
   assert.equal(mutation.entity, 'saleRefundOperations');
@@ -40,7 +40,7 @@ test('rejects duplicate refund attempt after the sale is already refunded', () =
     storeId: 'store-1', actorUid: 'uid-1', refundId: 'refund-43',
     date: '2026-12-10T10:00:00.000Z',
     saleBefore: { ...sale, status: 'refunded' },
-    saleAfter: { ...sale, status: 'refunded' }, customerBefore, customerAfter
+    saleAfter: { ...sale, status: 'refunded', refundOperationId: 'refund-43' }, customerBefore, customerAfter
   }), /ne peut pas être remboursée/);
 });
 
@@ -58,7 +58,7 @@ test('rejects credit refund when the debt was already settled', () => {
   assert.throws(() => buildSaleRefundSyncMutation({
     storeId: 'store-1', actorUid: 'uid-1', refundId: 'refund-credit',
     date: '2026-12-10T10:00:00.000Z',
-    saleBefore: creditSale, saleAfter: { ...creditSale, status: 'refunded' },
+    saleBefore: creditSale, saleAfter: { ...creditSale, status: 'refunded', refundOperationId: 'refund-credit-no-customer' },
     customerBefore: { ...customerBefore, debtBalance: 10 },
     customerAfter: { ...customerBefore, debtBalance: 0, totalSpent: 77, ordersCount: 3, loyaltyPoints: 26, revision: 3 }
   }), /dette a déjà été/);
