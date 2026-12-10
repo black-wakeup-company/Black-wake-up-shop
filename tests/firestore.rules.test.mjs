@@ -1193,6 +1193,16 @@ test('customer debt settlement rejects excess amounts and cashier creation', asy
   await assertFails(setDoc(doc(ownerDb, 'stores', storeId, 'customerDebtOperations', operationId), operation));
 });
 
+test('cashier cannot modify product stock without an atomic sale or refund event', async () => {
+  const ownerDb = dbFor(ownerUid);
+  const cashierDb = dbFor(cashierUid);
+  const product = { id: 'stock-guard-product', name: 'Produit', stockQuantity: 5, revision: 0 };
+  await assertSucceeds(setDoc(doc(ownerDb, 'stores', storeId, 'products', product.id), product));
+  await assertFails(updateDoc(doc(cashierDb, 'stores', storeId, 'products', product.id), {
+    ...product, stockQuantity: 4, revision: 1, lastStockOperationId: 'unbacked-operation'
+  }));
+});
+
 test('sale operation marker cannot be created without the matching sale document', async () => {
   const cashierDb = dbFor(cashierUid);
   const saleId = 'sale-operation-orphan';
