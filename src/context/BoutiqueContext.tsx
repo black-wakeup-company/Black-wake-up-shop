@@ -556,6 +556,22 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
           await syncOutbox.completeSaleCommit(storeId, record.syncId);
         }
 
+        const refundRecords = await syncOutbox.listPendingSaleRefunds(storeId);
+        for (const record of refundRecords) {
+          if (cancelled) return;
+          const recoveredProducts = record.products as Product[];
+          const recoveredCustomers = record.customers as Customer[];
+          const recoveredSales = record.sales as Sale[];
+          localStorage.setItem(storageKey('PRODUCTS'), JSON.stringify(recoveredProducts));
+          localStorage.setItem(storageKey('CUSTOMERS'), JSON.stringify(recoveredCustomers));
+          localStorage.setItem(storageKey('SALES'), JSON.stringify(recoveredSales));
+          setProducts(recoveredProducts);
+          setCustomers(recoveredCustomers);
+          setSales(recoveredSales);
+          requestSyncNow();
+          await syncOutbox.completeSaleRefund(storeId, record.refundId);
+        }
+
         // Purchase receipt snapshots are replayed after sale snapshots in journal order.
         // The journal is removed only after every affected local collection is persisted.
         const purchaseRecords = await purchaseReceiptJournal.listPending(storeId);
@@ -2157,8 +2173,11 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
           storeId, actorUid, refundId, date,
           saleBefore: sale, saleAfter, customerBefore, customerAfter
         });
-        // Durable outbox first: no local refund is applied unless its intent is secured.
-        await syncOutbox.enqueue(mutation);
+        // Persist the recovery snapshot and remote intent atomically before changing local collections.
+        await syncOutbox.commitSaleRefund(mutation, {
+          refundId, saleId: saleKey, storeId, createdAt: date,
+          products: nextProducts, customers: nextCustomers, sales: nextSales
+        });
       }
       localStorage.setItem(storageKey('PRODUCTS'), JSON.stringify(nextProducts));
       localStorage.setItem(storageKey('SALES'), JSON.stringify(nextSales));
