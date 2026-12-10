@@ -48,6 +48,9 @@ export const buildSaleRefundSyncMutation = (input: SaleRefundSyncInput): Pending
     || Boolean(before.customerId) !== Boolean(customerBefore)) {
     throw new Error('Les états client avant/après du remboursement sont incomplets.');
   }
+  if (before.paymentMethod === 'credit' && !customerBefore) {
+    throw new Error('Une vente à crédit doit conserver sa fiche client pour être remboursée.');
+  }
 
   if (customerBefore && customerAfter) {
     if (before.paymentMethod === 'credit' && customerBefore.debtBalance < before.total) {
