@@ -2107,7 +2107,6 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
       showToast('Cette vente a déjà été remboursée.', 'warning');
       return;
     }
-    const saleKey = sale.syncId || sale.id;
     const date = new Date().toISOString();
     const saleAfter: Sale = { ...sale, status: 'refunded' };
     const customerBefore = sale.customerId
@@ -2115,6 +2114,14 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
       : undefined;
     if (sale.customerId && !customerBefore) {
       showToast('La fiche client liée à cette vente est introuvable.', 'error');
+      return;
+    }
+    if (sale.paymentMethod === 'credit' && customerBefore && customerBefore.debtBalance < sale.total) {
+      showToast('Cette dette a déjà été partiellement ou totalement réglée. Le remboursement exige un traitement d’avoir client.', 'warning');
+      return;
+    }
+    if (sale.items.some(item => !products.some(product => product.id === item.productId))) {
+      showToast('Un produit de cette vente est introuvable. Le remboursement est suspendu pour protéger le stock.', 'error');
       return;
     }
     const customerAfter: Customer | undefined = customerBefore ? {
