@@ -1057,6 +1057,73 @@ test('cashier commits a sale, customer debt and stock movement as one atomic sal
   }));
 });
 
+test('manager refunds a sale atomically with customer reversal and stock reintegration', async () => {
+  const ownerDb = dbFor(ownerUid);
+  const managerDb = dbFor(managerUid);
+  const customerId = 'refund-customer-1';
+  const saleId = 'refund-sale-atomic-1';
+  const refundId = 'refund-event-atomic-1';
+  const createdAt = new Date().toISOString();
+  const customerBefore = validCustomer(customerId, {
+    totalSpent: 10, ordersCount: 1, loyaltyPoints: 2, debtBalance: 0, revision: 1
+  });
+  const customerAfter = {
+    ...customerBefore, totalSpent: 0, ordersCount: 0, loyaltyPoints: 0, revision: 2
+  };
+  await assertSucceeds(setDoc(doc(ownerDb, 'stores', storeId, 'customers', customerId), customerBefore));
+  const saleBefore = validSale(saleId, {
+    customerId, customerName: 'Client test', total: 10, subtotal: 10,
+    paymentMethod: 'especes', amountReceived: 10
+  });
+  await assertSucceeds(setDoc(doc(ownerDb, 'stores', storeId, 'sales', saleId), saleBefore));
+  const saleAfter = { ...saleBefore, status: 'refunded' };
+  const movement = {
+    id: 'refund-event-atomic-1-p1', productId: 'p1', quantityDelta: 1,
+    reason: 'refund', referenceId: saleId, createdAt, createdBy: managerUid
+  };
+  const operation = {
+    id: refundId, saleId, saleBefore, saleAfter,
+    customerBefore, customerAfter, stockMovements: [movement],
+    createdAt, createdBy: managerUid
+  };
+  await assertSucceeds(runTransaction(managerDb, async tx => {
+    tx.update(doc(managerDb, 'stores', storeId, 'sales', saleId), saleAfter);
+    tx.update(doc(managerDb, 'stores', storeId, 'customers', customerId), customerAfter);
+    tx.set(doc(managerDb, 'stores', storeId, 'stockMovements', movement.id), movement);
+    tx.set(doc(managerDb, 'stores', storeId, 'saleRefundOperations', refundId), operation);
+  }));
+  await assertSucceeds(getDoc(doc(managerDb, 'stores', storeId, 'saleRefundOperations', refundId)));
+  await assertFails(updateDoc(doc(managerDb, 'stores', storeId, 'saleRefundOperations', refundId), { createdAt }));
+});
+
+test('sale cannot be marked refunded without a matching refund operation', async () => {
+  const ownerDb = dbFor(ownerUid);
+  const managerDb = dbFor(managerUid);
+  const saleId = 'refund-sale-without-event';
+  const sale = validSale(saleId);
+  await assertSucceeds(setDoc(doc(ownerDb, 'stores', storeId, 'sales', saleId), sale));
+  await assertFails(updateDoc(doc(managerDb, 'stores', storeId, 'sales', saleId), { status: 'refunded' }));
+});
+
+test('cashier cannot create a sale refund operation', async () => {
+  const ownerDb = dbFor(ownerUid);
+  const cashierDb = dbFor(cashierUid);
+  const saleId = 'refund-sale-cashier-denied';
+  const refundId = 'refund-event-cashier-denied';
+  const sale = validSale(saleId);
+  await assertSucceeds(setDoc(doc(ownerDb, 'stores', storeId, 'sales', saleId), sale));
+  const after = { ...sale, status: 'refunded' };
+  const movement = {
+    id: 'refund-event-cashier-denied-p1', productId: 'p1', quantityDelta: 1,
+    reason: 'refund', referenceId: saleId, createdAt: new Date().toISOString(), createdBy: cashierUid
+  };
+  const operation = {
+    id: refundId, saleId, saleBefore: sale, saleAfter: after,
+    stockMovements: [movement], createdAt: movement.createdAt, createdBy: cashierUid
+  };
+  await assertFails(setDoc(doc(cashierDb, 'stores', storeId, 'saleRefundOperations', refundId), operation));
+});
+
 test('manager settles customer debt atomically with an immutable operation marker', async () => {
   const ownerDb = dbFor(ownerUid);
   const managerDb = dbFor(managerUid);
