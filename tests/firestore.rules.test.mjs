@@ -972,6 +972,11 @@ test('purchase receipt events are append-only and restricted to owner and manage
   const operation = {
     id: receipt.idempotencyKey, idempotencyKey: receipt.idempotencyKey,
     receipt, order, products: [{ id: 'p1', stockQuantity: 12, revision: 2 }],
+    productsBefore: { p1: { id: 'p1', stockQuantity: 10, revision: 1 } },
+    productsAfter: { p1: { id: 'p1', stockQuantity: 12, revision: 2, lastStockOperationId: receipt.idempotencyKey } },
+    stockDeltas: { p1: 2 },
+    stockMovements: [{ id: 'restock-rule-1', productId: 'p1', quantityDelta: 2, reason: 'restock',
+      referenceId: receipt.id, createdAt: receipt.receivedAt, createdBy: ownerUid }],
     ledgerEntry: { id: 'goods-received:receipt-rule-1', sourceId: receipt.id, supplierId: 'supplier-1' },
     createdAt: receipt.receivedAt, createdBy: ownerUid
   };
