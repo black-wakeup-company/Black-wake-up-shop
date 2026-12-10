@@ -129,7 +129,8 @@ export const planPurchaseReceipt = (input: PurchaseReceiptPlanInput): PurchaseRe
       ...product,
       stockQuantity: newQuantity,
       purchasePrice: weightedCost,
-      revision: (product.revision ?? 0) + 1
+      revision: (product.revision ?? 0) + 1,
+      lastStockOperationId: input.idempotencyKey
     };
   });
 
