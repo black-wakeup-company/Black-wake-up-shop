@@ -10,7 +10,7 @@ const before = {
   paidInCurrency: 'FC', exchangeRateUsed: 2800, amountReceived: 5, changeGiven: 0,
   changeCurrency: 'FC', status: 'complete'
 };
-const after = { ...before, status: 'refunded' };
+const after = { ...before, status: 'refunded', refundOperationId: 'refund-1' };
 const customerBefore = { id: 'customer-1', name: 'Client', phone: '0990000000', totalSpent: 5, ordersCount: 1, loyaltyPoints: 1, debtBalance: 0, createdAt: '2026-12-01T00:00:00.000Z', revision: 0 };
 const customerAfter = { ...customerBefore, totalSpent: 0, ordersCount: 0, loyaltyPoints: 0, revision: 1 };
 const event = {
