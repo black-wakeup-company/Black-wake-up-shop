@@ -223,22 +223,25 @@ const validatePayload = (
       || payload.idempotencyKey !== mutation.documentId || payload.createdBy !== actor.uid
       || typeof payload.createdAt !== 'string' || !Number.isFinite(Date.parse(payload.createdAt))
       || !receipt || receipt.idempotencyKey !== mutation.documentId
+      || !Array.isArray(receipt.items) || receipt.items.length === 0
       || !order || typeof order.id !== 'string' || receipt.purchaseOrderId !== order.id
       || !Array.isArray(payload.products) || payload.products.length === 0
       || !payload.productsBefore || typeof payload.productsBefore !== 'object' || Array.isArray(payload.productsBefore)
       || !payload.productsAfter || typeof payload.productsAfter !== 'object' || Array.isArray(payload.productsAfter)
       || !payload.stockDeltas || typeof payload.stockDeltas !== 'object' || Array.isArray(payload.stockDeltas)
-      || !Array.isArray(payload.stockMovements) || payload.stockMovements.length !== receipt.items.length
+      || !Array.isArray(payload.stockMovements)
       || !ledger || ledger.sourceId !== receipt.id || ledger.supplierId !== receipt.supplierId) {
       throw new Error('Contenu de synchronisation de réception fournisseur invalide.');
     }
+    const receiptItems = receipt.items as Record<string, unknown>[];
     const beforeMap=payload.productsBefore as Record<string,Record<string,unknown>>;
     const afterMap=payload.productsAfter as Record<string,Record<string,unknown>>;
     const deltas=payload.stockDeltas as Record<string,number>;
     const movements=payload.stockMovements as Record<string,unknown>[];
-    if(Object.keys(beforeMap).length!==receipt.items.length||Object.keys(afterMap).length!==receipt.items.length
-      ||Object.keys(deltas).length!==receipt.items.length) throw new Error('Instantanés de stock incomplets dans la réception fournisseur.');
-    const itemByProduct=new Map((receipt.items as Record<string,unknown>[]).map(item=>[String(item.productId),item]));
+    if(movements.length!==receiptItems.length||Object.keys(beforeMap).length!==receiptItems.length
+      ||Object.keys(afterMap).length!==receiptItems.length||Object.keys(deltas).length!==receiptItems.length)
+      throw new Error('Instantanés de stock incomplets dans la réception fournisseur.');
+    const itemByProduct=new Map(receiptItems.map(item=>[String(item.productId),item]));
     const movementIds=new Set<string>();
     for(const productId of Object.keys(beforeMap)){
       const before=beforeMap[productId],after=afterMap[productId],item=itemByProduct.get(productId);
