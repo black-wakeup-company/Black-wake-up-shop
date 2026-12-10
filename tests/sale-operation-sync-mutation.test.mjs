@@ -22,9 +22,17 @@ const customer = (overrides = {}) => ({
   createdAt: '2026-01-01T00:00:00.000Z', revision: 4, ...overrides
 });
 const identity = { storeId: 'store-1', actorUid: 'cashier-1' };
+const stockBefore = () => [
+  { id: 'p-1', name: 'A', stockQuantity: 10, revision: 0 },
+  { id: 'p-2', name: 'B', stockQuantity: 10, revision: 0 }
+];
+const stockAfter = (operationId = 'sale-sync-42') => [
+  { id: 'p-1', name: 'A', stockQuantity: 9, revision: 1, lastStockOperationId: operationId },
+  { id: 'p-2', name: 'B', stockQuantity: 5, revision: 1, lastStockOperationId: operationId }
+];
 
 test('builds one immutable sale operation with aggregated stock movements', () => {
-  const mutation = buildSaleOperationMutation({ ...identity, sale: baseSale() });
+  const mutation = buildSaleOperationMutation({ ...identity, sale: baseSale(), productsBefore: stockBefore(), productsAfter: stockAfter() });
   assert.equal(mutation.entity, 'saleOperations');
   assert.equal(mutation.documentId, 'sale-sync-42');
   assert.equal(mutation.payload.sale.id, 'VTE-2026-0042');
@@ -32,6 +40,7 @@ test('builds one immutable sale operation with aggregated stock movements', () =
     ['p-1', -1], ['p-2', -5]
   ]);
   assert.equal(mutation.payload.createdBy, 'cashier-1');
+  assert.deepEqual(mutation.payload.stockDeltas, { 'p-1': -1, 'p-2': -5 });
 });
 
 test('includes customer before/after snapshots and validates credit debt delta', () => {
@@ -44,7 +53,7 @@ test('includes customer before/after snapshots and validates credit debt delta',
     ...identity,
     sale: baseSale({ paymentMethod: 'credit', customerId: before.id, customerName: before.name, amountReceived: 0 }),
     customerBefore: before,
-    customerAfter: after
+    customerAfter: after, productsBefore: stockBefore(), productsAfter: stockAfter()
   });
   assert.equal(mutation.payload.customerBefore.revision, 4);
   assert.equal(mutation.payload.customerAfter.revision, 5);
