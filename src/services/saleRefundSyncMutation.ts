@@ -1,4 +1,4 @@
-import type { Customer, Sale, StockMovement } from '../types/boutique';
+import type { Customer, Product, Sale, StockMovement } from '../types/boutique';
 import type { PendingSyncMutation } from './syncOutbox';
 
 const stripUndefined = (value: unknown): unknown => {
@@ -20,6 +20,8 @@ export interface SaleRefundSyncInput {
   saleAfter: Sale;
   customerBefore?: Customer;
   customerAfter?: Customer;
+  productsBefore: Product[];
+  productsAfter: Product[];
 }
 
 /** Build an immutable refund event; the adapter applies all linked documents atomically. */
@@ -79,6 +81,30 @@ export const buildSaleRefundSyncMutation = (input: SaleRefundSyncInput): Pending
     }
     quantities.set(item.productId, (quantities.get(item.productId) ?? 0) + item.quantity);
   }
+  const productBeforeById: Record<string, unknown> = {};
+  const productAfterById: Record<string, unknown> = {};
+  const stockDeltas: Record<string, number> = {};
+  const beforeById = new Map(input.productsBefore.map(product => [product.id, product]));
+  const afterById = new Map(input.productsAfter.map(product => [product.id, product]));
+  if (beforeById.size !== quantities.size || afterById.size !== quantities.size) {
+    throw new Error('Les instantanés produits doivent couvrir exactement les articles remboursés.');
+  }
+  for (const [productId, quantity] of quantities) {
+    const beforeProduct = beforeById.get(productId);
+    const afterProduct = afterById.get(productId);
+    const beforeRevision = beforeProduct?.revision ?? 0;
+    if (!beforeProduct || !afterProduct || beforeProduct.id !== productId || afterProduct.id !== productId
+      || !Number.isSafeInteger(beforeProduct.stockQuantity) || beforeProduct.stockQuantity < 0
+      || afterProduct.stockQuantity !== beforeProduct.stockQuantity + quantity
+      || !Number.isInteger(beforeRevision) || afterProduct.revision !== beforeRevision + 1
+      || afterProduct.lastStockOperationId !== refundId) {
+      throw new Error('La quantité ou la révision du produit ne correspond pas au remboursement.');
+    }
+    productBeforeById[productId] = stripUndefined({ ...beforeProduct });
+    productAfterById[productId] = stripUndefined({ ...afterProduct });
+    stockDeltas[productId] = quantity;
+  }
+
   const stockMovements: StockMovement[] = [...quantities.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([productId, quantity]) => ({
@@ -97,6 +123,9 @@ export const buildSaleRefundSyncMutation = (input: SaleRefundSyncInput): Pending
     saleBefore: stripUndefined({ ...before }),
     saleAfter: stripUndefined({ ...after }),
     stockMovements,
+    productsBefore: productBeforeById,
+    productsAfter: productAfterById,
+    stockDeltas,
     createdAt: input.date,
     createdBy: actorUid
   };
