@@ -1076,7 +1076,7 @@ test('manager refunds a sale atomically with customer reversal and stock reinteg
     paymentMethod: 'especes', amountReceived: 10
   });
   await assertSucceeds(setDoc(doc(ownerDb, 'stores', storeId, 'sales', saleId), saleBefore));
-  const saleAfter = { ...saleBefore, status: 'refunded' };
+  const saleAfter = { ...saleBefore, status: 'refunded', refundOperationId: refundId };
   const movement = {
     id: 'refund-event-atomic-1-p1', productId: 'p1', quantityDelta: 1,
     reason: 'refund', referenceId: saleId, createdAt, createdBy: managerUid
@@ -1112,7 +1112,7 @@ test('cashier cannot create a sale refund operation', async () => {
   const refundId = 'refund-event-cashier-denied';
   const sale = validSale(saleId);
   await assertSucceeds(setDoc(doc(ownerDb, 'stores', storeId, 'sales', saleId), sale));
-  const after = { ...sale, status: 'refunded' };
+  const after = { ...sale, status: 'refunded', refundOperationId: refundId };
   const movement = {
     id: 'refund-event-cashier-denied-p1', productId: 'p1', quantityDelta: 1,
     reason: 'refund', referenceId: saleId, createdAt: new Date().toISOString(), createdBy: cashierUid
