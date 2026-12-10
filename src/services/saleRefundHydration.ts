@@ -32,7 +32,8 @@ export const mergeSaleRefundOperations = (
       || (before.syncId || before.id) !== event.saleId
       || (after.syncId || after.id) !== event.saleId
       || !Array.isArray(movements) || movements.length === 0
-      || Boolean(event.customerBefore) !== Boolean(customerAfter)) {
+      || Boolean(event.customerBefore) !== Boolean(customerAfter)
+      || (before.paymentMethod === 'credit' && !event.customerBefore)) {
       throw new Error('Agrégat de remboursement distant incohérent.');
     }
     const saleIndex = sales.findIndex(sale => (sale.syncId || sale.id) === event.saleId);
