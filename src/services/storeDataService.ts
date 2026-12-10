@@ -224,6 +224,19 @@ export const storeDataService = {
     });
   },
 
+  /** Read immutable sale refund events for sale/customer hydration. */
+  async listSaleRefundOperations(storeId: string, user?: User): Promise<Record<string, unknown>[]> {
+    requireAuthenticatedUser(user);
+    const snapshot = await getDocs(collection(db, 'stores', requireStoreId(storeId), 'saleRefundOperations'));
+    return snapshot.docs.map(item => {
+      const value = item.data();
+      if (value.id !== item.id || !value.saleAfter || value.saleAfter.status !== 'refunded') {
+        throw new Error(`Remboursement de vente incohérent : ${item.id}.`);
+      }
+      return value;
+    });
+  },
+
   /** Read immutable sale aggregates for idempotent sales/customer hydration. */
   async listSaleOperations(storeId: string, user?: User): Promise<Record<string, unknown>[]> {
     requireAuthenticatedUser(user);
