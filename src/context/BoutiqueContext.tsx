@@ -758,6 +758,39 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
     };
   }, [isTenant, storeId, saleRecoveryReady]);
 
+  // Keep product quantities current across active devices. A newer remote
+  // revision is merged; local revisions ahead of the cloud remain untouched
+  // while their offline mutations are waiting to synchronize.
+  useEffect(() => {
+    if (!isTenant || !storeId || !saleRecoveryReady) return;
+    const user = auth.currentUser;
+    if (!user || !user.emailVerified) return;
+    let cancelled = false;
+    const unsubscribe = storeDataService.subscribeProducts(
+      storeId,
+      user,
+      remoteProducts => {
+        if (cancelled || auth.currentUser?.uid !== user.uid) return;
+        try {
+          const localProducts = JSON.parse(localStorage.getItem(storageKey('PRODUCTS')) || '[]') as Product[];
+          const mergedProducts = mergeRemoteProductSnapshots(localProducts, remoteProducts);
+          localStorage.setItem(storageKey('PRODUCTS'), JSON.stringify(mergedProducts));
+          setProducts(mergedProducts);
+        } catch (error) {
+          console.warn('Remote product stock update deferred; local snapshots preserved.', error);
+          showToast('Conflit de stock distant : les quantités locales sont conservées.', 'warning');
+        }
+      },
+      error => {
+        if (!cancelled) console.warn('Product stock subscription unavailable.', error);
+      }
+    );
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
+  }, [isTenant, storeId, saleRecoveryReady]);
+
   // Read immutable supplier financial aggregates from the cloud after local journals
   // have been replayed. Local-only records are preserved; conflicting identities
   // are reported and never overwritten. Cashiers do not have access to this data.
