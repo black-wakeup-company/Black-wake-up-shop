@@ -258,6 +258,27 @@ const validatePayload = (
     return payload;
   }
 
+  if (mutation.entity === 'stockAdjustmentOperations') {
+    const before=payload.productBefore as Record<string,unknown>|undefined;
+    const after=payload.productAfter as Record<string,unknown>|undefined;
+    const movement=payload.movement as Record<string,unknown>|undefined;
+    const delta=payload.quantityDelta;
+    if(mutation.operation!=='create'||payload.id!==mutation.documentId||payload.createdBy!==actor.uid
+      ||payload.productId!==mutation.documentId && (!before||payload.productId!==before.id)
+      ||!before||!after||!movement||typeof payload.reason!=='string'||!payload.reason.trim()
+      ||typeof payload.createdAt!=='string'||!Number.isFinite(Date.parse(payload.createdAt))
+      ||!Number.isSafeInteger(delta)||delta===0||before.id!==after.id||before.id!==payload.productId
+      ||!Number.isSafeInteger(before.stockQuantity)||before.stockQuantity<0
+      ||after.stockQuantity!==Number(before.stockQuantity)+Number(delta)||after.stockQuantity<0
+      ||after.revision!==Number(before.revision??0)+1||after.lastStockOperationId!==mutation.documentId
+      ||movement.id!=='adjustment:'+mutation.documentId+':'+String(payload.productId)
+      ||movement.productId!==payload.productId||movement.quantityDelta!==delta||movement.reason!=='adjustment'
+      ||movement.referenceId!==mutation.documentId||movement.createdAt!==payload.createdAt||movement.createdBy!==actor.uid){
+      throw new Error('Contenu de synchronisation de l’ajustement de stock invalide.');
+    }
+    return payload;
+  }
+
   if (mutation.entity === 'supplierFinancialOperations') {
     if (mutation.operation !== 'create' || payload.id !== mutation.documentId
       || !['payment', 'refund'].includes(String(payload.operation))
@@ -377,6 +398,32 @@ export const createFirebaseSyncAdapter = (database: Firestore = db): SyncAdapter
         productRefs.forEach((ref,index)=>transaction.set(ref,after[productIds[index]]));
         movementRefs.forEach((ref,index)=>transaction.set(ref,movements[index]));
         transaction.set(operationRef,aggregate);
+      });
+      return;
+    }
+
+    if (mutation.entity === 'stockAdjustmentOperations') {
+      const event=validatePayload(mutation,actor);
+      const before=event.productBefore as Record<string,unknown>;
+      const after=event.productAfter as Record<string,unknown>;
+      const movement=event.movement as Record<string,unknown>;
+      const operationRef=doc(database,'stores',mutation.storeId,'stockAdjustmentOperations',mutation.documentId);
+      const productRef=doc(database,'stores',mutation.storeId,'products',String(event.productId));
+      const movementRef=doc(database,'stores',mutation.storeId,'stockMovements',String(movement.id));
+      await runTransaction(database,async transaction=>{
+        const operationSnapshot=await transaction.get(operationRef);
+        if(operationSnapshot.exists()){
+          if(samePayload(operationSnapshot.data(),event))return;
+          throw new Error('Conflit : cet ajustement existe déjà avec un autre contenu.');
+        }
+        const productSnapshot=await transaction.get(productRef);
+        const movementSnapshot=await transaction.get(movementRef);
+        if(!productSnapshot.exists()||!samePayload(productSnapshot.data(),before))
+          throw new Error('Conflit de stock : le produit a changé depuis la préparation de l’ajustement.');
+        if(movementSnapshot.exists())throw new Error('Conflit : le mouvement de stock existe déjà.');
+        transaction.update(productRef,after);
+        transaction.set(movementRef,movement);
+        transaction.set(operationRef,event);
       });
       return;
     }
