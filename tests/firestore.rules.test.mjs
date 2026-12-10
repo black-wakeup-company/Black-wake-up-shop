@@ -1035,6 +1035,9 @@ test('cashier commits a sale, customer debt and stock movement as one atomic sal
     ...customerBefore, totalSpent: 10, ordersCount: 1, loyaltyPoints: 2,
     debtBalance: 10, revision: 1
   };
+  const productBefore = { id: 'p1', name: 'Produit', stockQuantity: 5, revision: 0 };
+  const productAfter = { ...productBefore, stockQuantity: 4, revision: 1, lastStockOperationId: saleId };
+  await assertSucceeds(setDoc(doc(ownerDb, 'stores', storeId, 'products', 'p1'), productBefore));
   const sale = validSale(saleId, {
     customerId, customerName: 'Client test', paymentMethod: 'credit',
     amountReceived: 0
@@ -1046,11 +1049,16 @@ test('cashier commits a sale, customer debt and stock movement as one atomic sal
   };
   const operation = {
     id: saleId, sale, customerBefore, customerAfter,
-    stockMovements: [movement], createdAt: sale.date, createdBy: cashierUid
+    stockMovements: [movement],
+    productsBefore: { p1: productBefore },
+    productsAfter: { p1: productAfter },
+    stockDeltas: { p1: -1 },
+    createdAt: sale.date, createdBy: cashierUid
   };
 
   await assertSucceeds(runTransaction(cashierDb, async transaction => {
     transaction.update(doc(cashierDb, 'stores', storeId, 'customers', customerId), customerAfter);
+    transaction.update(doc(cashierDb, 'stores', storeId, 'products', 'p1'), productAfter);
     transaction.set(doc(cashierDb, 'stores', storeId, 'sales', saleId), sale);
     transaction.set(doc(cashierDb, 'stores', storeId, 'stockMovements', movement.id), movement);
     transaction.set(doc(cashierDb, 'stores', storeId, 'saleOperations', saleId), operation);
@@ -1071,6 +1079,9 @@ test('manager refunds a sale atomically with customer reversal and stock reinteg
     ...customerBefore, totalSpent: 0, ordersCount: 0, loyaltyPoints: 0, revision: 2
   };
   await assertSucceeds(setDoc(doc(ownerDb, 'stores', storeId, 'customers', customerId), customerBefore));
+  const productBefore = { id: 'p1', name: 'Produit', stockQuantity: 4, revision: 0 };
+  const productAfter = { ...productBefore, stockQuantity: 5, revision: 1, lastStockOperationId: refundId };
+  await assertSucceeds(setDoc(doc(ownerDb, 'stores', storeId, 'products', 'p1'), productBefore));
   const saleBefore = validSale(saleId, {
     customerId, customerName: 'Client test', total: 10, subtotal: 10,
     paymentMethod: 'especes', amountReceived: 10
@@ -1084,9 +1095,13 @@ test('manager refunds a sale atomically with customer reversal and stock reinteg
   const operation = {
     id: refundId, saleId, saleBefore, saleAfter,
     customerBefore, customerAfter, stockMovements: [movement],
+    productsBefore: { p1: productBefore },
+    productsAfter: { p1: productAfter },
+    stockDeltas: { p1: 1 },
     createdAt, createdBy: managerUid
   };
   await assertSucceeds(runTransaction(managerDb, async tx => {
+    tx.update(doc(managerDb, 'stores', storeId, 'products', 'p1'), productAfter);
     tx.update(doc(managerDb, 'stores', storeId, 'sales', saleId), saleAfter);
     tx.update(doc(managerDb, 'stores', storeId, 'customers', customerId), customerAfter);
     tx.set(doc(managerDb, 'stores', storeId, 'stockMovements', movement.id), movement);
