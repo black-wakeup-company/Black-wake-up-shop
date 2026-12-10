@@ -40,7 +40,8 @@ export const buildSaleRefundSyncMutation = (input: SaleRefundSyncInput): Pending
   if (!saleKey || saleKey.includes('/') || before.status !== 'complete'
     || after.status !== 'refunded' || (after.syncId || after.id) !== saleKey
     || after.id !== before.id || after.date !== before.date || after.total !== before.total
-    || after.items.length !== before.items.length) {
+    || !Array.isArray(before.items) || !Array.isArray(after.items)
+    || JSON.stringify(after.items) !== JSON.stringify(before.items)) {
     throw new Error('La vente ne peut pas être remboursée ou son instantané a été altéré.');
   }
   if (Boolean(customerBefore) !== Boolean(customerAfter)
@@ -49,6 +50,9 @@ export const buildSaleRefundSyncMutation = (input: SaleRefundSyncInput): Pending
   }
 
   if (customerBefore && customerAfter) {
+    if (before.paymentMethod === 'credit' && customerBefore.debtBalance < before.total) {
+      throw new Error('La dette a déjà été partiellement ou totalement réglée. Un remboursement client avec avoir doit être traité séparément.');
+    }
     const expectedDebt = before.paymentMethod === 'credit'
       ? customerBefore.debtBalance - before.total
       : customerBefore.debtBalance;
@@ -60,9 +64,6 @@ export const buildSaleRefundSyncMutation = (input: SaleRefundSyncInput): Pending
       || customerAfter.loyaltyPoints !== Math.max(0, customerBefore.loyaltyPoints - Math.floor(before.total / 5))
       || customerAfter.debtBalance !== expectedDebt) {
       throw new Error('La fiche client ne correspond pas aux conséquences du remboursement.');
-    }
-    if (before.paymentMethod === 'credit' && customerBefore.debtBalance < before.total) {
-      throw new Error('La dette a déjà été partiellement ou totalement réglée. Un remboursement client avec avoir doit être traité séparément.');
     }
   }
 
