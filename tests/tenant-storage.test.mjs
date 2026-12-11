@@ -16,6 +16,7 @@ const storageCategories = [
   ['SUPPLIER_PAYMENTS', 'boutiquepro_supplier_payments_v1'],
   ['SUPPLIER_REFUNDS', 'boutiquepro_supplier_refunds_v1'],
   ['SUPPLIER_LEDGER', 'boutiquepro_supplier_ledger_v1'],
+  ['STOCKTAKE_HISTORY', 'boutiquepro_stocktake_history_v1'],
   ['ADMIN_PIN_VERIFIER', 'boutiquepro_admin_pin_verifier_v1'],
   ['SETTINGS', 'boutiquepro_settings_v2'],
   ['CASH_SESSION', 'boutiquepro_cash_session_v2']
