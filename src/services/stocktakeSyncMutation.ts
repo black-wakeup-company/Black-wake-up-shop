@@ -98,10 +98,6 @@ export const buildStocktakeMutation = (input: {
     });
   }
 
-  if (stockMovements.length === 0) {
-    throw new Error('Aucun écart constaté : cet inventaire ne nécessite aucune correction de stock.');
-  }
-
   const payload = {
     id: operationId,
     reason,
