@@ -113,6 +113,7 @@ interface BoutiqueContextType {
   adjustStock: (id: string, delta: number, reason?: string) => Promise<void>;
   completeStocktake: (counts: StocktakeCountLine[], reason: string) => Promise<void>;
   stocktakeHistory: StocktakeHistoryOperation[];
+  canViewStocktakeHistory: boolean;
 
   // Cart / POS
   cart: CartItem[];
@@ -438,6 +439,7 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
     }
   });
 
+  const [canViewStocktakeHistory, setCanViewStocktakeHistory] = useState(!isTenant);
   const [stocktakeHistory, setStocktakeHistory] = useState<StocktakeHistoryOperation[]>(() => {
     try {
       const saved = localStorage.getItem(storageKey('STOCKTAKE_HISTORY'));
@@ -718,20 +720,22 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
 
   // Hydrate immutable physical stocktake events for owner/manager history views.
   useEffect(() => {
-    if (!isTenant || !storeId || !saleRecoveryReady) return;
+    if (!isTenant || !storeId || !saleRecoveryReady) { if (!isTenant) setCanViewStocktakeHistory(true); return; }
     let cancelled = false;
     let inFlight = false;
+    setCanViewStocktakeHistory(false);
     const hydrateStocktakes = async () => {
       if (cancelled || inFlight) return;
       const user = auth.currentUser;
-      if (!user || !user.emailVerified) return;
+      if (!user || !user.emailVerified) { setCanViewStocktakeHistory(false); return; }
       inFlight = true;
       try {
         const database = getFirestore(auth.app);
         const membershipSnapshot = await getDoc(doc(database, 'stores', storeId, 'members', user.uid));
-        if (!membershipSnapshot.exists()) return;
+        if (!membershipSnapshot.exists()) { setCanViewStocktakeHistory(false); return; }
         const membership = membershipSnapshot.data();
-        if (membership.active !== true || !['owner', 'manager'].includes(String(membership.role))) return;
+        if (membership.active !== true || !['owner', 'manager'].includes(String(membership.role))) { setCanViewStocktakeHistory(false); return; }
+        setCanViewStocktakeHistory(true);
         const remote = await storeDataService.listStocktakeOperations(storeId, user);
         if (cancelled || auth.currentUser?.uid !== user.uid) return;
         const local = JSON.parse(localStorage.getItem(storageKey('STOCKTAKE_HISTORY')) || '[]') as StocktakeHistoryOperation[];
@@ -2664,6 +2668,7 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
         adjustStock,
         completeStocktake,
         stocktakeHistory,
+        canViewStocktakeHistory,
         cart,
         selectedCustomer,
         setSelectedCustomer,
