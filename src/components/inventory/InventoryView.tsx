@@ -38,7 +38,7 @@ export const InventoryView: React.FC = () => {
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
 
-  const [isAdjustModalOpen, setIsAdjustModalOpen] = useState(false);
+  const [isAdjustModalOpen, setIsAdjustModalOpen] = useState(false);\n  const [isStocktakeOpen, setIsStocktakeOpen] = useState(false);\n  const [stocktakeCounts, setStocktakeCounts] = useState<Record<string, string>>({});\n  const [stocktakeReason, setStocktakeReason] = useState('Inventaire physique');
   const [adjustingProduct, setAdjustingProduct] = useState<Product | null>(null);
   const [adjustDelta, setAdjustDelta] = useState<number>(5);
   const [adjustType, setAdjustType] = useState<'add' | 'sub'>('add');
@@ -208,6 +208,29 @@ export const InventoryView: React.FC = () => {
     setIsAdjustModalOpen(false);
   };
 
+  const openStocktake = () => {
+    if (filteredProducts.length === 0) {
+      showToast('Aucun produit à compter dans la sélection actuelle.', 'info');
+      return;
+    }
+    if (filteredProducts.length > 150) {
+      showToast('Limite de 150 références par opération. Filtrez la liste pour compter un lot.', 'warning');
+      return;
+    }
+    setStocktakeCounts(Object.fromEntries(filteredProducts.map(product => [product.id, String(product.stockQuantity)])));
+    setStocktakeReason('Inventaire physique');
+    setIsStocktakeOpen(true);
+  };
+
+  const handleValidateStocktake = async () => {
+    const counts = filteredProducts.map(product => ({
+      productId: product.id,
+      countedQuantity: Number(stocktakeCounts[product.id])
+    }));
+    await completeStocktake(counts, stocktakeReason);
+    setIsStocktakeOpen(false);
+  };
+
   const handleExportCSV = () => {
     const headers = ['Nom', 'Catégorie', 'SKU', 'Code_Barres', 'Prix_Achat', 'Prix_Vente', 'Marge_Perc', 'Stock', 'Seuil_Min'];
     const rows = products.map((p) => {
@@ -355,6 +378,14 @@ export const InventoryView: React.FC = () => {
           >
             <Download className="w-3.5 h-3.5" />
             <span>Exporter CSV</span>
+          </button>
+
+          <button
+            onClick={openStocktake}
+            className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors whitespace-nowrap"
+          >
+            <Check className="w-3.5 h-3.5" />
+            <span>Inventaire physique</span>
           </button>
 
           <button
@@ -761,6 +792,62 @@ export const InventoryView: React.FC = () => {
               </div>
             </form>
           </div>
+        </div>
+      )}
+
+      {isStocktakeOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-3 backdrop-blur-sm">
+          <section className="flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl">
+            <header className="border-b border-slate-100 px-5 py-4 sm:px-6">
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-emerald-700">Contrôle physique du stock</p>
+                  <h3 className="mt-1 text-lg font-black text-slate-900">Nouvel inventaire</h3>
+                  <p className="mt-1 text-xs text-slate-500">Comparez le stock théorique au comptage réel. Les écarts seront enregistrés dans un événement unique.</p>
+                </div>
+                <button type="button" onClick={() => setIsStocktakeOpen(false)} className="rounded-lg p-2 text-slate-400 hover:bg-slate-100">
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </header>
+            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 sm:p-6">
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">Motif / référence de l’inventaire</label>
+                <input value={stocktakeReason} maxLength={240} onChange={event => setStocktakeReason(event.target.value)}
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm outline-none focus:border-emerald-500" />
+              </div>
+              <div className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2 text-xs">
+                <span className="font-semibold text-slate-700">{filteredProducts.length} référence(s) à compter</span>
+                <span className="text-slate-500">Lot limité à 150 références</span>
+              </div>
+              <div className="overflow-hidden rounded-xl border border-slate-200">
+                <div className="grid grid-cols-[minmax(0,1fr)_5rem_6rem] gap-2 bg-slate-50 px-3 py-2 text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                  <span>Produit</span><span className="text-right">Théorique</span><span className="text-right">Compté</span>
+                </div>
+                <div className="divide-y divide-slate-100">
+                  {filteredProducts.map(product => (
+                    <div key={product.id} className="grid grid-cols-[minmax(0,1fr)_5rem_6rem] items-center gap-2 px-3 py-2">
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-semibold text-slate-800">{product.name}</p>
+                        <p className="truncate text-[10px] text-slate-400">{product.sku}</p>
+                      </div>
+                      <span className="text-right font-mono text-xs text-slate-500">{product.stockQuantity}</span>
+                      <input type="number" min="0" step="1" inputMode="numeric"
+                        value={stocktakeCounts[product.id] ?? ''}
+                        onChange={event => setStocktakeCounts(previous => ({ ...previous, [product.id]: event.target.value }))}
+                        className="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-right font-mono text-xs outline-none focus:border-emerald-500" />
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <p className="text-[11px] leading-5 text-slate-500">Les quantités sont préremplies avec le stock théorique : remplacez-les par les quantités réellement comptées. Les références sans écart ne génèrent aucun mouvement.</p>
+            </div>
+            <footer className="flex justify-end gap-2 border-t border-slate-100 px-4 py-3 sm:px-6">
+              <button type="button" onClick={() => setIsStocktakeOpen(false)} className="rounded-lg px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100">Annuler</button>
+              <button type="button" onClick={handleValidateStocktake} disabled={!stocktakeReason.trim() || filteredProducts.length === 0 || filteredProducts.length > 150}
+                className="rounded-lg bg-slate-950 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40">Valider l’inventaire</button>
+            </footer>
+          </section>
         </div>
       )}
 
