@@ -258,6 +258,65 @@ const validatePayload = (
     return payload;
   }
 
+  if (mutation.entity === 'stocktakeOperations') {
+    const before = payload.productsBefore as Record<string, Record<string, unknown>> | undefined;
+    const after = payload.productsAfter as Record<string, Record<string, unknown>> | undefined;
+    const deltas = payload.stockDeltas as Record<string, number> | undefined;
+    const movements = payload.stockMovements as Record<string, unknown>[] | undefined;
+    const lines = payload.lines as Record<string, unknown>[] | undefined;
+    if (mutation.operation !== 'create' || payload.id !== mutation.documentId
+      || payload.createdBy !== actor.uid || payload.createdAt !== mutation.createdAt
+      || typeof payload.reason !== 'string' || !payload.reason.trim() || payload.reason.length > 240
+      || !before || !after || !deltas || !Array.isArray(movements) || !Array.isArray(lines)
+      || lines.length === 0 || lines.length > 150 || movements.length === 0 || movements.length > 150
+      || Object.keys(before).length !== movements.length || Object.keys(after).length !== movements.length
+      || Object.keys(deltas).length !== movements.length) {
+      throw new Error('Agrégat d’inventaire physique invalide.');
+    }
+    const seenLines = new Set<string>();
+    for (const line of lines) {
+      const productId = line.productId;
+      if (typeof productId !== 'string' || seenLines.has(productId)
+        || !Number.isSafeInteger(line.quantityBefore) || Number(line.quantityBefore) < 0
+        || !Number.isSafeInteger(line.quantityCounted) || Number(line.quantityCounted) < 0
+        || line.quantityDelta !== Number(line.quantityCounted) - Number(line.quantityBefore)) {
+        throw new Error('Ligne de comptage d’inventaire incohérente.');
+      }
+      seenLines.add(productId);
+    }
+    const movementIds = new Set<string>();
+    for (const productId of Object.keys(before)) {
+      const productBefore = before[productId];
+      const productAfter = after[productId];
+      const delta = deltas[productId];
+      const movement = movements.find(item => item.productId === productId);
+      if (!productBefore || !productAfter || productBefore.id !== productId || productAfter.id !== productId
+        || !Number.isSafeInteger(productBefore.stockQuantity) || Number(productBefore.stockQuantity) < 0
+        || !Number.isSafeInteger(delta) || delta === 0
+        || productAfter.stockQuantity !== Number(productBefore.stockQuantity) + delta
+        || productAfter.stockQuantity < 0
+        || productAfter.revision !== Number(productBefore.revision ?? 0) + 1
+        || productAfter.lastStockOperationId !== mutation.documentId
+        || !movement || typeof movement.id !== 'string'
+        || movement.id !== 'stocktake:' + mutation.documentId + ':' + productId
+        || movementIds.has(movement.id) || movement.quantityDelta !== delta
+        || movement.reason !== 'adjustment' || movement.referenceId !== mutation.documentId
+        || movement.createdAt !== payload.createdAt || movement.createdBy !== actor.uid) {
+        throw new Error('Instantané ou mouvement de stock invalide dans l’inventaire physique.');
+      }
+      const line = lines.find(item => item.productId === productId);
+      if (!line || line.quantityBefore !== productBefore.stockQuantity
+        || line.quantityCounted !== productAfter.stockQuantity || line.quantityDelta !== delta) {
+        throw new Error('Le comptage ne correspond pas aux instantanés de stock.');
+      }
+      movementIds.add(movement.id);
+    }
+    if (lines.filter(line => Number(line.quantityDelta) !== 0).length !== movements.length) {
+      throw new Error('Le nombre d’écarts ne correspond pas aux mouvements de stock.');
+    }
+    return payload;
+  }
+
   if (mutation.entity === 'stockAdjustmentOperations') {
     const before=payload.productBefore as Record<string,unknown>|undefined;
     const after=payload.productAfter as Record<string,unknown>|undefined;
