@@ -549,6 +549,40 @@ service cloud.firestore {
         allow update, delete: if false;
       }
 
+      match /stocktakeOperations/{operationId} {
+        allow read: if hasRole(storeId, ['owner', 'manager']);
+        allow create: if hasRole(storeId, ['owner', 'manager'])
+          && request.resource.data.keys().hasOnly([
+            'id', 'reason', 'lines', 'productsBefore', 'productsAfter', 'stockDeltas',
+            'stockMovements', 'changedProductCount', 'countedProductCount', 'createdAt', 'createdBy'
+          ])
+          && request.resource.data.keys().hasAll([
+            'id', 'reason', 'lines', 'productsBefore', 'productsAfter', 'stockDeltas',
+            'stockMovements', 'changedProductCount', 'countedProductCount', 'createdAt', 'createdBy'
+          ])
+          && request.resource.data.id == operationId
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.createdAt is string
+          && request.resource.data.reason is string
+          && request.resource.data.reason.size() > 0
+          && request.resource.data.reason.size() <= 240
+          && request.resource.data.lines is list
+          && request.resource.data.lines.size() > 0
+          && request.resource.data.lines.size() <= 150
+          && request.resource.data.productsBefore is map
+          && request.resource.data.productsAfter is map
+          && request.resource.data.stockDeltas is map
+          && request.resource.data.stockMovements is list
+          && request.resource.data.stockMovements.size() > 0
+          && request.resource.data.stockMovements.size() <= 150
+          && request.resource.data.productsBefore.keys().size() == request.resource.data.stockMovements.size()
+          && request.resource.data.productsAfter.keys().size() == request.resource.data.stockMovements.size()
+          && request.resource.data.stockDeltas.keys().size() == request.resource.data.stockMovements.size()
+          && request.resource.data.changedProductCount == request.resource.data.stockMovements.size()
+          && request.resource.data.countedProductCount == request.resource.data.lines.size();
+        allow update, delete: if false;
+      }
+
       match /stockAdjustmentOperations/{operationId} {
         allow read: if hasRole(storeId, ['owner', 'manager']);
         allow create: if hasRole(storeId, ['owner', 'manager'])
