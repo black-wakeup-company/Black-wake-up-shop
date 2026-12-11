@@ -23,6 +23,7 @@ export const InventoryView: React.FC = () => {
     updateProduct,
     deleteProduct,
     adjustStock,
+    completeStocktake,
     formatMoney,
     exchangeRateUSD,
     convertFCToUSD,
@@ -38,7 +39,10 @@ export const InventoryView: React.FC = () => {
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
 
-  const [isAdjustModalOpen, setIsAdjustModalOpen] = useState(false);\n  const [isStocktakeOpen, setIsStocktakeOpen] = useState(false);\n  const [stocktakeCounts, setStocktakeCounts] = useState<Record<string, string>>({});\n  const [stocktakeReason, setStocktakeReason] = useState('Inventaire physique');
+  const [isAdjustModalOpen, setIsAdjustModalOpen] = useState(false);
+  const [isStocktakeOpen, setIsStocktakeOpen] = useState(false);
+  const [stocktakeCounts, setStocktakeCounts] = useState<Record<string, string>>({});
+  const [stocktakeReason, setStocktakeReason] = useState('Inventaire physique');
   const [adjustingProduct, setAdjustingProduct] = useState<Product | null>(null);
   const [adjustDelta, setAdjustDelta] = useState<number>(5);
   const [adjustType, setAdjustType] = useState<'add' | 'sub'>('add');
