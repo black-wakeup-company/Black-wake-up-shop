@@ -335,3 +335,21 @@ test('does not discard a blocked intent when atomic replacement cannot be comple
   );
   assert.deepEqual(await syncOutbox.listPending(blocked.storeId), [blocked, existing]);
 });
+
+test('accepts physical stocktake events as create-only tenant-scoped outbox jobs', async () => {
+  const item = mutation({
+    id: 'stocktake-job-001',
+    entity: 'stocktakeOperations',
+    operation: 'create',
+    documentId: 'stocktake-001',
+    payload: {
+      id: 'stocktake-001',
+      lines: [{ productId: 'p-1', quantityBefore: 4, quantityCounted: 3, quantityDelta: -1 }],
+      stockMovements: [{ id: 'stocktake:stocktake-001:p-1' }],
+      createdBy: 'owner-1'
+    }
+  });
+  await syncOutbox.enqueue(item);
+  assert.deepEqual(await syncOutbox.listPending(item.storeId), [item]);
+  await assert.rejects(syncOutbox.enqueue({ ...item, operation: 'update' }), /interdite/);
+});
