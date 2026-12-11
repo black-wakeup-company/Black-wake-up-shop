@@ -29,6 +29,7 @@ import { buildCustomerDebtSyncMutation } from '../services/customerDebtSyncMutat
 import { mergeCustomerDebtOperations } from '../services/customerDebtHydration';
 import { buildSaleRefundSyncMutation } from '../services/saleRefundSyncMutation';
 import { buildStockAdjustmentMutation } from '../services/stockAdjustmentSyncMutation';
+import { buildStocktakeMutation, StocktakeCountLine } from '../services/stocktakeSyncMutation';
 import { mergeSaleRefundOperations } from '../services/saleRefundHydration';
 import { createAdminPinVerifier, verifyAdminPin } from '../utils/adminPinCrypto';
 import { migrateCashierPin, verifyCashierPin } from '../utils/cashierPin';
@@ -109,6 +110,7 @@ interface BoutiqueContextType {
   updateProduct: (id: string, product: Partial<Product>) => void;
   deleteProduct: (id: string) => void;
   adjustStock: (id: string, delta: number, reason?: string) => Promise<void>;
+  completeStocktake: (counts: StocktakeCountLine[], reason: string) => Promise<void>;
 
   // Cart / POS
   cart: CartItem[];
@@ -1334,6 +1336,53 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
     setProducts((prev) => prev.filter((p) => p.id !== id));
     removeFromCart(id);
     showToast(`Article "${prod?.name || id}" supprimé`, 'info');
+  };
+
+  const completeStocktake = async (counts: StocktakeCountLine[], reason: string): Promise<void> => {
+    if (!requireAdminAccess('inventory:adjust', 'la validation de l’inventaire physique')) return;
+    const createdAt = new Date().toISOString();
+    const operationId = 'stocktake:' + (typeof crypto !== 'undefined' && 'randomUUID' in crypto
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
+    if (!isTenant || !storeId) {
+      try {
+        const mutation = buildStocktakeMutation({
+          storeId: 'local-workspace', actorUid: activeCashier.id, products, counts,
+          reason, createdAt, operationId
+        });
+        const after = mutation.payload?.productsAfter as Record<string, Product>;
+        setProducts(previous => previous.map(product => after[product.id] || product));
+        setCart(previous => previous.map(item => after[item.product.id]
+          ? { ...item, product: after[item.product.id] }
+          : item));
+        showToast(`Inventaire validé : ${mutation.payload?.changedProductCount} référence(s) corrigée(s).`, 'success');
+      } catch (error) {
+        showToast(error instanceof Error ? error.message : 'Inventaire physique invalide.', 'warning');
+      }
+      return;
+    }
+
+    const actorUid = auth.currentUser?.uid;
+    if (!actorUid) {
+      showToast('Session utilisateur absente : inventaire annulé.', 'error');
+      return;
+    }
+    try {
+      const mutation = buildStocktakeMutation({
+        storeId, actorUid, products, counts, reason, createdAt, operationId
+      });
+      // Store the complete batch durably before changing any local stock snapshot.
+      await syncOutbox.enqueue(mutation);
+      const after = mutation.payload?.productsAfter as Record<string, Product>;
+      setProducts(previous => previous.map(product => after[product.id] || product));
+      setCart(previous => previous.map(item => after[item.product.id]
+        ? { ...item, product: after[item.product.id] }
+        : item));
+      requestSyncNow();
+      showToast(`Inventaire validé : ${mutation.payload?.changedProductCount} référence(s) corrigée(s).`, 'success');
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Inventaire physique non validé.', 'warning');
+    }
   };
 
   const adjustStock = async (id: string, delta: number, reason?: string): Promise<void> => {
