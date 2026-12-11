@@ -2613,6 +2613,7 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
         updateProduct,
         deleteProduct,
         adjustStock,
+        completeStocktake,
         cart,
         selectedCustomer,
         setSelectedCustomer,
