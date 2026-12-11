@@ -322,6 +322,17 @@ export const storeDataService = {
     });
   },
 
+  /** Read immutable physical stocktake events for the active tenant. */
+  async listStocktakeOperations(storeId: string, user?: User): Promise<Record<string, unknown>[]> {
+    requireAuthenticatedUser(user);
+    const snapshot = await getDocs(collection(db, 'stores', requireStoreId(storeId), 'stocktakeOperations'));
+    return snapshot.docs.map(item => {
+      const value = item.data();
+      if (value.id !== item.id) throw new Error(`Inventaire physique incohérent : ${item.id}.`);
+      return value;
+    });
+  },
+
   async getSettings(storeId: string, user?: User): Promise<BoutiqueSettings | null> {
     requireAuthenticatedUser(user);
     const snapshot = await getDoc(doc(db, 'stores', requireStoreId(storeId), 'settings', 'main'));
