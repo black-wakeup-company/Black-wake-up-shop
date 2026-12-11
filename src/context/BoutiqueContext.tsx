@@ -31,6 +31,7 @@ import { buildSaleRefundSyncMutation } from '../services/saleRefundSyncMutation'
 import { buildStockAdjustmentMutation } from '../services/stockAdjustmentSyncMutation';
 import { buildStocktakeMutation, StocktakeCountLine } from '../services/stocktakeSyncMutation';
 import { mergeSaleRefundOperations } from '../services/saleRefundHydration';
+import { mergeStocktakeOperations, StocktakeHistoryOperation } from '../services/stocktakeHydration';
 import { createAdminPinVerifier, verifyAdminPin } from '../utils/adminPinCrypto';
 import { migrateCashierPin, verifyCashierPin } from '../utils/cashierPin';
 import { canPerformManagementAction, isEligibleStaffAdministrator, isLastActiveAdministrator, ManagementCapability } from '../utils/accessControl';
@@ -111,6 +112,7 @@ interface BoutiqueContextType {
   deleteProduct: (id: string) => void;
   adjustStock: (id: string, delta: number, reason?: string) => Promise<void>;
   completeStocktake: (counts: StocktakeCountLine[], reason: string) => Promise<void>;
+  stocktakeHistory: StocktakeHistoryOperation[];
 
   // Cart / POS
   cart: CartItem[];
@@ -201,6 +203,7 @@ const STORAGE_KEYS = {
   SUPPLIER_PAYMENTS: 'boutiquepro_supplier_payments_v1',
   SUPPLIER_REFUNDS: 'boutiquepro_supplier_refunds_v1',
   SUPPLIER_LEDGER: 'boutiquepro_supplier_ledger_v1',
+  STOCKTAKE_HISTORY: 'boutiquepro_stocktake_history_v1',
   SETTINGS: 'boutiquepro_settings_v2',
   CASH_SESSION: 'boutiquepro_cash_session_v2'
 };
@@ -433,6 +436,13 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
     } catch {
       return [];
     }
+  });
+
+  const [stocktakeHistory, setStocktakeHistory] = useState<StocktakeHistoryOperation[]>(() => {
+    try {
+      const saved = localStorage.getItem(storageKey('STOCKTAKE_HISTORY'));
+      return saved ? mergeStocktakeOperations([], JSON.parse(saved)) : [];
+    } catch { return []; }
   });
 
   // Settings
@@ -704,6 +714,39 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
     void hydratePurchaseReceipts();
     window.addEventListener('online', hydratePurchaseReceipts);
     return () => { cancelled = true; window.removeEventListener('online', hydratePurchaseReceipts); };
+  }, [isTenant, storeId, saleRecoveryReady]);
+
+  // Hydrate immutable physical stocktake events for owner/manager history views.
+  useEffect(() => {
+    if (!isTenant || !storeId || !saleRecoveryReady) return;
+    let cancelled = false;
+    let inFlight = false;
+    const hydrateStocktakes = async () => {
+      if (cancelled || inFlight) return;
+      const user = auth.currentUser;
+      if (!user || !user.emailVerified) return;
+      inFlight = true;
+      try {
+        const database = getFirestore(auth.app);
+        const membershipSnapshot = await getDoc(doc(database, 'stores', storeId, 'members', user.uid));
+        if (!membershipSnapshot.exists()) return;
+        const membership = membershipSnapshot.data();
+        if (membership.active !== true || !['owner', 'manager'].includes(String(membership.role))) return;
+        const remote = await storeDataService.listStocktakeOperations(storeId, user);
+        if (cancelled || auth.currentUser?.uid !== user.uid) return;
+        const local = JSON.parse(localStorage.getItem(storageKey('STOCKTAKE_HISTORY')) || '[]') as StocktakeHistoryOperation[];
+        const merged = mergeStocktakeOperations(local, remote);
+        if (cancelled || auth.currentUser?.uid !== user.uid) return;
+        localStorage.setItem(storageKey('STOCKTAKE_HISTORY'), JSON.stringify(merged));
+        setStocktakeHistory(merged);
+      } catch (error) {
+        console.warn('Stocktake history hydration deferred; local history preserved.', error);
+        if (!cancelled) showToast('Historique des inventaires distant indisponible ou incohérent : les données locales sont conservées.', 'warning');
+      } finally { inFlight = false; }
+    };
+    void hydrateStocktakes();
+    window.addEventListener('online', hydrateStocktakes);
+    return () => { cancelled = true; window.removeEventListener('online', hydrateStocktakes); };
   }, [isTenant, storeId, saleRecoveryReady]);
 
   // Hydrate atomic sale events so remote sales and customer balances converge on every device.
@@ -1351,6 +1394,9 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
           reason, createdAt, operationId
         });
         const after = mutation.payload?.productsAfter as Record<string, Product>;
+        const history = mergeStocktakeOperations(stocktakeHistory, [mutation.payload as unknown as StocktakeHistoryOperation]);
+        localStorage.setItem(storageKey('STOCKTAKE_HISTORY'), JSON.stringify(history));
+        setStocktakeHistory(history);
         setProducts(previous => previous.map(product => after[product.id] || product));
         setCart(previous => previous.map(item => after[item.product.id]
           ? { ...item, product: after[item.product.id] }
@@ -1373,6 +1419,9 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
       });
       // Store the complete batch durably before changing any local stock snapshot.
       await syncOutbox.enqueue(mutation);
+      const history = mergeStocktakeOperations(stocktakeHistory, [mutation.payload as unknown as StocktakeHistoryOperation]);
+      localStorage.setItem(storageKey('STOCKTAKE_HISTORY'), JSON.stringify(history));
+      setStocktakeHistory(history);
       const after = mutation.payload?.productsAfter as Record<string, Product>;
       setProducts(previous => previous.map(product => after[product.id] || product));
       setCart(previous => previous.map(item => after[item.product.id]
@@ -2614,6 +2663,7 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
         deleteProduct,
         adjustStock,
         completeStocktake,
+        stocktakeHistory,
         cart,
         selectedCustomer,
         setSelectedCustomer,
