@@ -597,7 +597,22 @@ export const InventoryView: React.FC = () => {
                   {stocktakeHistory.slice(0, 30).map(operation => (
                     <tr key={operation.id} className="hover:bg-slate-50">
                       <td className="whitespace-nowrap px-4 py-3 font-mono text-slate-600">{new Date(operation.createdAt).toLocaleString('fr-FR')}</td>
-                      <td className="max-w-[220px] truncate px-4 py-3 font-medium text-slate-800" title={operation.reason}>{operation.reason}</td>
+                      <td className="max-w-[260px] px-4 py-3 text-slate-800">
+                        <details className="group">
+                          <summary className="cursor-pointer truncate font-semibold text-slate-800" title={operation.reason}>{operation.reason}</summary>
+                          <div className="mt-2 space-y-1 rounded-lg bg-slate-50 p-2">
+                            {operation.lines.map(line => (
+                              <div key={line.productId} className="grid grid-cols-[minmax(0,1fr)_auto_auto] gap-3 text-[10px]">
+                                <span className="truncate text-slate-600" title={line.productName}>{line.productName}</span>
+                                <span className="whitespace-nowrap font-mono text-slate-500">{line.quantityBefore} → {line.quantityCounted}</span>
+                                <span className={`whitespace-nowrap font-mono font-bold ${line.quantityDelta > 0 ? 'text-emerald-700' : line.quantityDelta < 0 ? 'text-rose-700' : 'text-slate-400'}`}>
+                                  {line.quantityDelta > 0 ? '+' : ''}{line.quantityDelta}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        </details>
+                      </td>
                       <td className="px-4 py-3 text-right font-mono text-slate-600">{operation.countedProductCount}</td>
                       <td className="px-4 py-3 text-right font-mono font-bold text-amber-700">{operation.changedProductCount}</td>
                       <td className="max-w-[160px] truncate px-4 py-3 font-mono text-[10px] text-slate-500" title={operation.createdBy}>{operation.createdBy}</td>
