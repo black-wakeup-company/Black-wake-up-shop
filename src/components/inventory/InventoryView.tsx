@@ -227,6 +227,12 @@ export const InventoryView: React.FC = () => {
   };
 
   const handleValidateStocktake = async () => {
+    if (filteredProducts.some(product => stocktakeCounts[product.id] === ''
+      || !Number.isSafeInteger(Number(stocktakeCounts[product.id]))
+      || Number(stocktakeCounts[product.id]) < 0)) {
+      showToast('Chaque produit doit avoir une quantité entière, positive ou nulle.', 'warning');
+      return;
+    }
     const counts = filteredProducts.map(product => ({
       productId: product.id,
       countedQuantity: Number(stocktakeCounts[product.id])
