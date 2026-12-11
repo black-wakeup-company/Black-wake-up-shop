@@ -573,7 +573,6 @@ service cloud.firestore {
           && request.resource.data.productsAfter is map
           && request.resource.data.stockDeltas is map
           && request.resource.data.stockMovements is list
-          && request.resource.data.stockMovements.size() > 0
           && request.resource.data.stockMovements.size() <= 150
           && request.resource.data.productsBefore.keys().size() == request.resource.data.stockMovements.size()
           && request.resource.data.productsAfter.keys().size() == request.resource.data.stockMovements.size()
