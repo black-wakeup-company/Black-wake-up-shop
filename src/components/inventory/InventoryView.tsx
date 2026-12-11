@@ -25,6 +25,7 @@ export const InventoryView: React.FC = () => {
     adjustStock,
     completeStocktake,
     stocktakeHistory,
+    canViewStocktakeHistory,
     isAdminUnlocked,
     formatMoney,
     exchangeRateUSD,
@@ -569,7 +570,7 @@ export const InventoryView: React.FC = () => {
         </div>
       </div>
 
-      {isAdminUnlocked && (
+      {isAdminUnlocked && canViewStocktakeHistory && (
         <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
             <div>
