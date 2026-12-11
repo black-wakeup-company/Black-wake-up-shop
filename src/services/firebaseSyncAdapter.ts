@@ -268,7 +268,7 @@ const validatePayload = (
       || payload.createdBy !== actor.uid || payload.createdAt !== mutation.createdAt
       || typeof payload.reason !== 'string' || !payload.reason.trim() || payload.reason.length > 240
       || !before || !after || !deltas || !Array.isArray(movements) || !Array.isArray(lines)
-      || lines.length === 0 || lines.length > 150 || movements.length === 0 || movements.length > 150
+      || lines.length === 0 || lines.length > 150 || movements.length > 150
       || Object.keys(before).length !== movements.length || Object.keys(after).length !== movements.length
       || Object.keys(deltas).length !== movements.length) {
       throw new Error('Agrégat d’inventaire physique invalide.');
