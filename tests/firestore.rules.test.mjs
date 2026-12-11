@@ -1357,3 +1357,8 @@ test('sale operation marker cannot be created without the matching sale document
     createdAt: sale.date, createdBy: cashierUid
   }));
 });
+
+test('cashier cannot read the owner-manager physical stocktake history', async () => {
+  const cashierDb = dbFor(cashierUid);
+  await assertFails(getDoc(doc(cashierDb, 'stores', storeId, 'stocktakeOperations', 'private-history-event')));
+});
