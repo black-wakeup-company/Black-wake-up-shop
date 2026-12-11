@@ -119,7 +119,7 @@ export const buildStocktakeMutation = (input: {
   return {
     id: 'stocktake:' + operationId,
     storeId,
-    entity: 'stocktakeOperations' as never,
+    entity: 'stocktakeOperations',
     operation: 'create',
     documentId: operationId,
     payload,
