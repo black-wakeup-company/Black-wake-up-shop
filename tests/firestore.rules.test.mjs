@@ -9,6 +9,7 @@ import {
 import { createFirebaseSyncAdapter } from '../src/services/firebaseSyncAdapter.ts';
 import { buildPurchaseReceiptSyncMutation } from '../src/services/purchaseReceiptSyncMutation.ts';
 import { buildStockAdjustmentMutation } from '../src/services/stockAdjustmentSyncMutation.ts';
+import { buildStocktakeMutation } from '../src/services/stocktakeSyncMutation.ts';
 import {
   collection,
   doc,
@@ -1074,6 +1075,60 @@ test('cashier cannot create a stock adjustment operation', async () => {
   const cashierDb = dbFor(cashierUid);
   await assertFails(setDoc(doc(cashierDb, 'stores', storeId, 'stockAdjustmentOperations', 'forbidden-adjustment'), {
     id: 'forbidden-adjustment', productId: 'p1', createdBy: cashierUid, createdAt: new Date().toISOString()
+  }));
+});
+
+test('physical stocktake atomically corrects multiple products and is idempotent', async () => {
+  const ownerDb = dbFor(ownerUid);
+  const adapter = createFirebaseSyncAdapter(ownerDb);
+  const createdAt = new Date().toISOString();
+  const products = [
+    { id: 'stocktake-p1', name: 'Riz', sku: 'R1', barcode: '', category: 'Alimentaire',
+      purchasePrice: 2, salePrice: 3, stockQuantity: 10, minStockThreshold: 1, unit: 'kg', revision: 2, createdAt },
+    { id: 'stocktake-p2', name: 'Huile', sku: 'H1', barcode: '', category: 'Alimentaire',
+      purchasePrice: 4, salePrice: 6, stockQuantity: 5, minStockThreshold: 1, unit: 'L', revision: 0, createdAt }
+  ];
+  for (const product of products) {
+    await assertSucceeds(setDoc(doc(ownerDb, 'stores', storeId, 'products', product.id), product));
+  }
+  const mutation = buildStocktakeMutation({
+    storeId, actorUid: ownerUid, products,
+    counts: [{ productId: 'stocktake-p1', countedQuantity: 8 }, { productId: 'stocktake-p2', countedQuantity: 5 }],
+    reason: 'Inventaire de contrôle', createdAt, operationId: 'stocktake-atomic-1'
+  });
+  const actor = { uid: ownerUid, emailVerified: true, storeId, role: 'owner', active: true };
+  await assertSucceeds(adapter.apply(mutation, actor));
+  await assertSucceeds(adapter.apply(mutation, actor));
+  assert.equal((await getDoc(doc(ownerDb, 'stores', storeId, 'products', 'stocktake-p1'))).data().stockQuantity, 8);
+  assert.equal((await getDoc(doc(ownerDb, 'stores', storeId, 'products', 'stocktake-p2'))).data().stockQuantity, 5);
+  const movement = await getDoc(doc(ownerDb, 'stores', storeId, 'stockMovements', 'stocktake:stocktake-atomic-1:stocktake-p1'));
+  assert.equal(movement.data().quantityDelta, -2);
+  assert.equal((await getDoc(doc(ownerDb, 'stores', storeId, 'stocktakeOperations', 'stocktake-atomic-1'))).data().changedProductCount, 1);
+});
+
+test('physical stocktake rejects stale snapshots and cashier access', async () => {
+  const ownerDb = dbFor(ownerUid);
+  const adapter = createFirebaseSyncAdapter(ownerDb);
+  const createdAt = new Date().toISOString();
+  const product = { id: 'stocktake-stale-p1', name: 'Produit', sku: 'S1', barcode: '',
+    category: 'Divers', purchasePrice: 1, salePrice: 2, stockQuantity: 7,
+    minStockThreshold: 0, unit: 'pièce', revision: 0, createdAt };
+  await assertSucceeds(setDoc(doc(ownerDb, 'stores', storeId, 'products', product.id), product));
+  const mutation = buildStocktakeMutation({
+    storeId, actorUid: ownerUid, products: [product],
+    counts: [{ productId: product.id, countedQuantity: 4 }],
+    reason: 'Comptage', createdAt, operationId: 'stocktake-stale-1'
+  });
+  await assertSucceeds(updateDoc(doc(ownerDb, 'stores', storeId, 'products', product.id), {
+    ...product, stockQuantity: 6, revision: 1
+  }));
+  await assert.rejects(adapter.apply(mutation, {
+    uid: ownerUid, emailVerified: true, storeId, role: 'owner', active: true
+  }), /Conflit de stock/);
+  await assertFails(setDoc(doc(dbFor(cashierUid), 'stores', storeId, 'stocktakeOperations', 'cashier-stocktake'), {
+    id: 'cashier-stocktake', reason: 'test', lines: [], productsBefore: {}, productsAfter: {},
+    stockDeltas: {}, stockMovements: [], changedProductCount: 0, countedProductCount: 0,
+    createdAt, createdBy: cashierUid
   }));
 });
 
