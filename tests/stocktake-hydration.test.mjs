@@ -26,7 +26,7 @@ test('rejects conflicting duplicate identifiers without overwriting',()=>{
 });
 
 test('rejects malformed lines and incorrect change totals',()=>{
-  assert.throws(()=>mergeStocktakeOperations([],[op({lines:[{productId:'p1',productName:'Riz',quantityBefore:1,quantityCounted:3,quantityDelta:2}],countedProductCount:1,changedProductCount:1})]),/Ligne|nombre d’écarts/);
+  assert.throws(()=>mergeStocktakeOperations([],[op({lines:[{productId:'p1',productName:'Riz',quantityBefore:1,quantityCounted:3,quantityDelta:1}],countedProductCount:1,changedProductCount:1})]),/Ligne|nombre d’écarts/);
   assert.throws(()=>mergeStocktakeOperations([],[op({changedProductCount:2})]),/nombre d’écarts/);
 });
 
