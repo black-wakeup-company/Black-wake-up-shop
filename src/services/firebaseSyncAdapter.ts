@@ -461,6 +461,39 @@ export const createFirebaseSyncAdapter = (database: Firestore = db): SyncAdapter
       return;
     }
 
+    if (mutation.entity === 'stocktakeOperations') {
+      const aggregate = validatePayload(mutation, actor);
+      const before = aggregate.productsBefore as Record<string, Record<string, unknown>>;
+      const after = aggregate.productsAfter as Record<string, Record<string, unknown>>;
+      const movements = aggregate.stockMovements as Record<string, Record<string, unknown>>[];
+      const productIds = Object.keys(before).sort();
+      const operationRef = doc(database, 'stores', mutation.storeId, 'stocktakeOperations', mutation.documentId);
+      const productRefs = productIds.map(id => doc(database, 'stores', mutation.storeId, 'products', id));
+      const movementRefs = movements.map(item => doc(database, 'stores', mutation.storeId, 'stockMovements', String(item.id)));
+      await runTransaction(database, async transaction => {
+        const operationSnapshot = await transaction.get(operationRef);
+        if (operationSnapshot.exists()) {
+          if (samePayload(operationSnapshot.data(), aggregate)) return;
+          throw new Error('Conflit : cet inventaire existe déjà avec un contenu différent.');
+        }
+        const productSnapshots = [];
+        for (const reference of productRefs) productSnapshots.push(await transaction.get(reference));
+        const movementSnapshots = [];
+        for (const reference of movementRefs) movementSnapshots.push(await transaction.get(reference));
+        if (productSnapshots.some((snapshot, index) =>
+          !snapshot.exists() || !samePayload(snapshot.data(), before[productIds[index]]))) {
+          throw new Error('Conflit de stock : un produit a changé depuis le comptage physique.');
+        }
+        if (movementSnapshots.some(snapshot => snapshot.exists())) {
+          throw new Error('Conflit : un mouvement de cet inventaire existe déjà.');
+        }
+        productRefs.forEach((reference, index) => transaction.set(reference, after[productIds[index]]));
+        movementRefs.forEach((reference, index) => transaction.set(reference, movements[index]));
+        transaction.set(operationRef, aggregate);
+      });
+      return;
+    }
+
     if (mutation.entity === 'stockAdjustmentOperations') {
       const event=validatePayload(mutation,actor);
       const before=event.productBefore as Record<string,unknown>;
