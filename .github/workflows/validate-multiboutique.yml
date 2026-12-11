@@ -103,6 +103,9 @@ jobs:
       - name: Stock adjustment synchronization tests
         run: npm run test:stock-adjustment
 
+      - name: Physical stocktake planner tests
+        run: npm run test:stocktake
+
       - name: Catalog conflict merge preview tests
         run: npm run test:catalog-conflict-merge
 
