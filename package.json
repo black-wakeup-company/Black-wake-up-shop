@@ -42,7 +42,8 @@
     "test:purchase-order-sync": "node --import tsx --test tests/purchase-order-sync.test.mjs",
     "test:purchase-receipt-sync": "node --experimental-strip-types --test tests/purchase-receipt-sync.test.mjs",
     "test:stock-adjustment": "node --import tsx --test tests/stock-adjustment-sync.test.mjs",
-    "test:stocktake": "node --import tsx --test tests/stocktake-sync.test.mjs"
+    "test:stocktake": "node --import tsx --test tests/stocktake-sync.test.mjs",
+    "test:stocktake-hydration": "node --import tsx --test tests/stocktake-hydration.test.mjs"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
