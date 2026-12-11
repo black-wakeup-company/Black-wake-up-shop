@@ -1,6 +1,6 @@
 import type { StoreCollection } from './storeDataService';
 
-export type SyncEntity = StoreCollection | 'stockMovements' | 'settings' | 'supplierFinancialOperations' | 'purchaseOrderOperations' | 'purchaseReceiptOperations' | 'saleOperations' | 'customerDebtOperations' | 'saleRefundOperations' | 'stockAdjustmentOperations';
+export type SyncEntity = StoreCollection | 'stockMovements' | 'settings' | 'supplierFinancialOperations' | 'purchaseOrderOperations' | 'purchaseReceiptOperations' | 'saleOperations' | 'customerDebtOperations' | 'saleRefundOperations' | 'stockAdjustmentOperations' | 'stocktakeOperations';
 export type SyncOperation = 'create' | 'update' | 'delete';
 
 export interface PendingSyncMutation {
@@ -89,7 +89,7 @@ const validateMutation = (mutation: PendingSyncMutation): void => {
   if (!['create', 'update', 'delete'].includes(mutation.operation)) {
     throw new Error('Opération de synchronisation invalide.');
   }
-  if (!['products', 'customers', 'suppliers', 'sales', 'expenses', 'cashSessions', 'stockMovements', 'settings', 'supplierFinancialOperations', 'purchaseOrderOperations', 'purchaseReceiptOperations', 'saleOperations', 'customerDebtOperations', 'saleRefundOperations', 'stockAdjustmentOperations'].includes(mutation.entity)) {
+  if (!['products', 'customers', 'suppliers', 'sales', 'expenses', 'cashSessions', 'stockMovements', 'settings', 'supplierFinancialOperations', 'purchaseOrderOperations', 'purchaseReceiptOperations', 'saleOperations', 'customerDebtOperations', 'saleRefundOperations', 'stockAdjustmentOperations', 'stocktakeOperations'].includes(mutation.entity)) {
     throw new Error('Type de donnée à synchroniser invalide.');
   }
   if ((mutation.entity === 'stockMovements' && mutation.operation !== 'create')
@@ -99,6 +99,7 @@ const validateMutation = (mutation: PendingSyncMutation): void => {
     || (mutation.entity === 'customerDebtOperations' && mutation.operation !== 'create')
     || (mutation.entity === 'saleRefundOperations' && mutation.operation !== 'create')
     || (mutation.entity === 'stockAdjustmentOperations' && mutation.operation !== 'create')
+    || (mutation.entity === 'stocktakeOperations' && mutation.operation !== 'create')
     || (mutation.entity === 'settings' && mutation.operation === 'delete')) {
     throw new Error('Cette opération est interdite pour ce type de donnée.');
   }
@@ -140,6 +141,12 @@ const validateMutation = (mutation: PendingSyncMutation): void => {
     if (payloadDocumentId !== mutation.documentId) {
       throw new Error('Le document ciblé ne correspond pas à son identifiant dans le contenu.');
     }
+  }
+  if (mutation.entity === 'stocktakeOperations'
+    && (!mutation.payload || mutation.payload.id !== mutation.documentId
+      || !Array.isArray(mutation.payload.lines) || mutation.payload.lines.length === 0
+      || !Array.isArray(mutation.payload.stockMovements) || mutation.payload.createdBy === undefined)) {
+    throw new Error('Inventaire physique invalide dans la file de synchronisation.');
   }
   if (mutation.entity === 'stockAdjustmentOperations'
     && (!mutation.payload || mutation.payload.id !== mutation.documentId
