@@ -33,10 +33,12 @@ test('rejects duplicate, unknown and invalid counted products', () => {
   assert.throws(()=>build({counts:[{productId:'p-1',countedQuantity:1.5}]}),/entier positif/);
 });
 
-test('requires a non-empty reason, valid identity and at least one stock variance', () => {
+test('requires a non-empty reason and valid tenant identity', () => {
   assert.throws(()=>build({reason:'  '}),/justification est obligatoire/);
   assert.throws(()=>build({storeId:'bad/store'}),/Boutique ou auteur invalide/);
-  assert.throws(()=>build({counts:[{productId:'p-1',countedQuantity:10}]}),/Aucun écart/);
+  const unchanged = build({counts:[{productId:'p-1',countedQuantity:10}]});
+  assert.equal(unchanged.payload.stockMovements.length,0);
+  assert.equal(unchanged.payload.countedProductCount,1);
 });
 
 test('enforces the Firestore-safe line limit', () => {
