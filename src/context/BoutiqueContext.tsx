@@ -17,6 +17,7 @@ import { planSupplierPayment } from '../services/supplierPaymentPlanner';
 import { planSupplierRefund } from '../services/supplierRefundPlanner';
 import { buildCatalogCreateMutation, buildCatalogUpdateMutation } from '../services/catalogSyncMutations';
 import { buildFinancialCreateMutation, buildFinancialUpdateMutation, buildFinancialDeleteMutation } from '../services/financialSyncMutations';
+import { mergeExpenseSnapshots, chooseCashSessionSnapshot } from '../services/financialHydration';
 import { buildSupplierFinancialSyncMutation } from '../services/supplierFinancialSyncMutation';
 import { mergeSupplierFinancialOperations } from '../services/supplierFinancialHydration';
 import { buildPurchaseOrderSyncMutation } from '../services/purchaseOrderSyncMutation';
@@ -702,30 +703,20 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
         if (cancelled || auth.currentUser?.uid !== user.uid) return;
 
         if (canReadExpenses) {
-          const locallyDeleted = new Set(pendingMutations
+          const locallyDeleted = pendingMutations
             .filter(mutation => mutation.entity === 'expenses' && mutation.operation === 'delete')
-            .map(mutation => mutation.documentId));
+            .map(mutation => mutation.documentId);
           const localExpenses = JSON.parse(localStorage.getItem(storageKey('EXPENSES')) || '[]') as Expense[];
-          const byId = new Map<string, Expense>();
-          for (const expense of [...remoteExpenses, ...localExpenses]) {
-            if (locallyDeleted.has(expense.id)) continue;
-            const previous = byId.get(expense.id);
-            if (!previous || (expense.revision ?? 0) >= (previous.revision ?? 0)) byId.set(expense.id, expense);
-          }
-          const mergedExpenses = [...byId.values()].sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
+          const mergedExpenses = mergeExpenseSnapshots(localExpenses, remoteExpenses, locallyDeleted);
           if (cancelled || auth.currentUser?.uid !== user.uid) return;
           localStorage.setItem(storageKey('EXPENSES'), JSON.stringify(mergedExpenses));
           setExpenses(mergedExpenses);
         }
 
         if (remoteSessions.length) {
-          const remoteLatest = [...remoteSessions].sort((a, b) => Date.parse(b.openedAt) - Date.parse(a.openedAt))[0];
           const localSession = JSON.parse(localStorage.getItem(storageKey('CASH_SESSION')) || 'null') as CashSession | null;
-          const localIsNewer = localSession && (
-            Date.parse(localSession.openedAt) > Date.parse(remoteLatest.openedAt)
-            || (localSession.id === remoteLatest.id && (localSession.revision ?? 0) > (remoteLatest.revision ?? 0))
-          );
-          const chosen = localIsNewer ? localSession : remoteLatest;
+          const chosen = chooseCashSessionSnapshot(localSession, remoteSessions);
+          if (!chosen) return;
           if (cancelled || auth.currentUser?.uid !== user.uid) return;
           localStorage.setItem(storageKey('CASH_SESSION'), JSON.stringify(chosen));
           setCashSession(chosen);
