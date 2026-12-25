@@ -85,6 +85,7 @@ export type ExpenseCategory = 'loyer' | 'electricite' | 'salaires' | 'fourniture
 
 export interface Expense {
   id: string;
+  revision?: number;
   date: string;
   title: string;
   category: ExpenseCategory;
@@ -96,6 +97,7 @@ export interface Expense {
 
 export interface CashSession {
   id: string;
+  revision?: number;
   openedAt: string;
   closedAt?: string;
   openingAmount: number;
