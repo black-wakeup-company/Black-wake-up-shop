@@ -705,7 +705,7 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
           const byId = new Map<string, Expense>();
           for (const expense of [...remoteExpenses, ...localExpenses]) {
             const previous = byId.get(expense.id);
-            if (!previous || (expense.revision ?? 0) > (previous.revision ?? 0)) byId.set(expense.id, expense);
+            if (!previous || (expense.revision ?? 0) >= (previous.revision ?? 0)) byId.set(expense.id, expense);
           }
           const mergedExpenses = [...byId.values()].sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
           if (cancelled || auth.currentUser?.uid !== user.uid) return;
@@ -2469,7 +2469,15 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
     const current = expenses.find(expense => expense.id === id);
     if (!current) return;
     try {
-      if (isTenant && storeId) await syncOutbox.enqueue(buildFinancialDeleteMutation(storeId, 'expenses', current));
+      if (isTenant && storeId) {
+        const user = auth.currentUser;
+        if (!user || !user.emailVerified) throw new Error('Session vérifiée nécessaire pour supprimer une dépense.');
+        const membership = await getDoc(doc(getFirestore(auth.app), 'stores', storeId, 'members', user.uid));
+        if (!membership.exists() || membership.data().active !== true || membership.data().role !== 'owner') {
+          throw new Error('Seul le propriétaire peut supprimer une dépense synchronisée.');
+        }
+        await syncOutbox.enqueue(buildFinancialDeleteMutation(storeId, 'expenses', current));
+      }
       setExpenses(prev => prev.filter(expense => expense.id !== id));
       if (isTenant) requestSyncNow();
       showToast('Dépense supprimée', 'info');
