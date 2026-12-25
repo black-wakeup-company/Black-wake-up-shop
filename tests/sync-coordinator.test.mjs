@@ -242,3 +242,30 @@ test('does not retry a failed mutation before its persisted retry time', async (
   assert.equal(writes, 0);
   assert.equal(state.pending.length, 1);
 });
+
+
+test('enforces financial collection roles: cashier can open cash, only owner deletes expenses', async () => {
+  const cashCreate = job({ id: 'cash-open', entity: 'cashSessions', documentId: 'session-1' });
+  let cashierWrites = 0;
+  const cashier = harness([cashCreate], async () => { cashierWrites += 1; }, async () => actor({ role: 'cashier' }));
+  const cashierResult = await cashier.coordinator.synchronize('store-1');
+  assert.equal(cashierResult.acknowledged, 1);
+  assert.equal(cashierWrites, 1);
+
+  const expenseDelete = job({
+    id: 'expense-delete', entity: 'expenses', operation: 'delete',
+    documentId: 'expense-1', payload: undefined,
+    basePayload: { id: 'expense-1', amount: 5 }
+  });
+  let managerWrites = 0;
+  const manager = harness([expenseDelete], async () => { managerWrites += 1; }, async () => actor({ role: 'manager' }));
+  const managerResult = await manager.coordinator.synchronize('store-1');
+  assert.equal(managerResult.failed, 1);
+  assert.equal(managerWrites, 0);
+
+  let ownerWrites = 0;
+  const owner = harness([expenseDelete], async () => { ownerWrites += 1; }, async () => actor());
+  const ownerResult = await owner.coordinator.synchronize('store-1');
+  assert.equal(ownerResult.acknowledged, 1);
+  assert.equal(ownerWrites, 1);
+});
