@@ -35,7 +35,7 @@ export const ReportsView: React.FC = () => {
   const currentSales = useMemo(() => {
     const now = new Date();
     const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-    const weekStart = todayStart - 7 * 24 * 60 * 60 * 1000;
+    const weekStart = todayStart - 6 * 24 * 60 * 60 * 1000;
     const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
 
     return sales.filter((s) => {
@@ -51,7 +51,7 @@ export const ReportsView: React.FC = () => {
   const currentExpenses = useMemo(() => {
     const now = new Date();
     const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-    const weekStart = todayStart - 7 * 24 * 60 * 60 * 1000;
+    const weekStart = todayStart - 6 * 24 * 60 * 60 * 1000;
     const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
 
     return expenses.filter((e) => {
@@ -104,15 +104,16 @@ export const ReportsView: React.FC = () => {
       carte: 0,
       especes: 0,
       mobile_money: 0,
-      credit: 0,
       virement: 0
     };
+    let creditGranted = 0;
 
     currentSales.forEach((s) => {
-      map[s.paymentMethod] = (map[s.paymentMethod] || 0) + s.total;
+      if (s.paymentMethod === 'credit') creditGranted += s.total;
+      else map[s.paymentMethod] = (map[s.paymentMethod] || 0) + s.total;
     });
 
-    return map;
+    return { ...map, creditGranted, totalCollected: Object.values(map).reduce((sum, amount) => sum + amount, 0) };
   }, [currentSales]);
 
   // Top Selling Products
@@ -161,7 +162,7 @@ export const ReportsView: React.FC = () => {
 
     for (let i = 6; i >= 0; i--) {
       const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
-      const dateStr = d.toISOString().slice(0, 10);
+      const dateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
       const dayLabel = d.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric' });
 
       const dayTotal = sales
@@ -179,14 +180,16 @@ export const ReportsView: React.FC = () => {
   // Current session calculation
   const sessionCashExpected = useMemo(() => {
     if (!cashSession) return 0;
+    if (cashSession.status === 'closed' && typeof cashSession.closingAmountExpected === 'number') return cashSession.closingAmountExpected;
     const sessionStart = new Date(cashSession.openedAt).getTime();
+    const sessionEnd = cashSession.closedAt ? new Date(cashSession.closedAt).getTime() : Number.POSITIVE_INFINITY;
 
     const cashSales = sales
-      .filter((s) => s.status === 'complete' && s.paymentMethod === 'especes' && new Date(s.date).getTime() >= sessionStart)
+      .filter((s) => s.status === 'complete' && s.paymentMethod === 'especes' && new Date(s.date).getTime() >= sessionStart && new Date(s.date).getTime() <= sessionEnd)
       .reduce((sum, s) => sum + s.total, 0);
 
     const cashExp = expenses
-      .filter((e) => e.paymentMethod === 'especes' && new Date(e.date).getTime() >= sessionStart)
+      .filter((e) => e.paymentMethod === 'especes' && new Date(e.date).getTime() >= sessionStart && new Date(e.date).getTime() <= sessionEnd)
       .reduce((sum, e) => sum + e.amount, 0);
 
     return cashSession.openingAmount + cashSales - cashExp;
@@ -206,13 +209,13 @@ export const ReportsView: React.FC = () => {
 BILAN FINANCIER & COMPTABILITÉ - ${new Date().toLocaleDateString('fr-FR')}
 Période : ${timeframe.toUpperCase()}
 --------------------------------------------------
-Chiffre d'Affaires Net : ${formatMoney(financial.totalRevenue)}
+Chiffre d'Affaires des ventes (crédits inclus) : ${formatMoney(financial.totalRevenue)}
 Coût d'Achat Marchandises : ${formatMoney(financial.totalCostOfGoods)}
 Marge Brute Commerciale : ${formatMoney(financial.grossMargin)}
 Charges & Dépenses Magasin : ${formatMoney(financial.totalExpensesAmount)}
 BÉNÉFICE NET BOUTIQUE : ${formatMoney(financial.netProfit)}
 Taux de marge nette : ${financial.netMarginRate.toFixed(1)}%
-Nombre de Ventes : ${financial.salesCount}
+Nombre de ventes : ${financial.salesCount}
 Articles Vendus : ${financial.itemsCount}
 Panier Moyen : ${formatMoney(financial.avgBasket)}
 --------------------------------------------------
@@ -220,7 +223,7 @@ RÉPARTITION PAR MODE DE RÈGLEMENT :
 - Carte Bancaire : ${formatMoney(paymentBreakdown.carte || 0)}
 - Espèces : ${formatMoney(paymentBreakdown.especes || 0)}
 - Mobile Money : ${formatMoney(paymentBreakdown.mobile_money || 0)}
-- Crédits Accordés : ${formatMoney(paymentBreakdown.credit || 0)}
+- Crédits accordés non encaissés : ${formatMoney(paymentBreakdown.creditGranted || 0)}\nTotal réellement encaissé : ${formatMoney(paymentBreakdown.totalCollected)}
 --------------------------------------------------
     `.trim();
 
@@ -292,12 +295,12 @@ RÉPARTITION PAR MODE DE RÈGLEMENT :
       {/* 5-Metric Financial Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-4">
         <div className="bg-white p-4 rounded-xl border border-slate-200">
-          <span className="text-xs font-medium text-slate-500">Chiffre d'Affaires</span>
+          <span className="text-xs font-medium text-slate-500">Chiffre d'affaires des ventes</span>
           <div className="text-2xl font-bold text-slate-900 mt-1 tabular-nums font-mono">
             {formatMoney(financial.totalRevenue)}
           </div>
           <span className="text-[11px] text-slate-400 mt-1 block">
-            {financial.salesCount} encaissement{financial.salesCount > 1 ? 's' : ''}
+            {financial.salesCount} vente{financial.salesCount > 1 ? 's' : ''}
           </span>
         </div>
 
@@ -437,8 +440,8 @@ RÉPARTITION PAR MODE DE RÈGLEMENT :
         {/* Payment Methods Breakdown */}
         <div className="lg:col-span-4 bg-white p-5 rounded-xl border border-slate-200 space-y-4">
           <div>
-            <h3 className="font-bold text-sm text-slate-900">Modes d'Encaissement</h3>
-            <p className="text-xs text-slate-500">Répartition des encaissements sur la période</p>
+            <h3 className="font-bold text-sm text-slate-900">Encaissements réellement reçus</h3>
+            <p className="text-xs text-slate-500">Les crédits accordés sont exclus des montants encaissés.</p>
           </div>
 
           <div className="space-y-3 pt-2">
@@ -446,10 +449,10 @@ RÉPARTITION PAR MODE DE RÈGLEMENT :
               { key: 'carte', label: 'Carte Bancaire', color: 'bg-sky-500', icon: CreditCard },
               { key: 'especes', label: 'Espèces', color: 'bg-emerald-500', icon: Banknote },
               { key: 'mobile_money', label: 'Mobile Pay', color: 'bg-violet-500', icon: DollarSign },
-              { key: 'credit', label: 'Crédit accordé', color: 'bg-amber-500', icon: Archive }
+              { key: 'virement', label: 'Virement', color: 'bg-indigo-500', icon: Archive }
             ].map((m) => {
               const amount = paymentBreakdown[m.key] || 0;
-              const percent = financial.totalRevenue > 0 ? ((amount / financial.totalRevenue) * 100).toFixed(1) : '0';
+              const percent = paymentBreakdown.totalCollected > 0 ? ((amount / paymentBreakdown.totalCollected) * 100).toFixed(1) : '0';
 
               return (
                 <div key={m.key} className="space-y-1">
@@ -468,6 +471,10 @@ RÉPARTITION PAR MODE DE RÈGLEMENT :
                 </div>
               );
             })}
+            <div className="flex items-center justify-between border-t border-slate-100 pt-3 text-xs">
+              <span className="font-semibold text-amber-700">Crédits accordés (non encaissés)</span>
+              <span className="font-mono font-bold text-amber-700">{formatMoney(paymentBreakdown.creditGranted)}</span>
+            </div>
           </div>
         </div>
       </div>
