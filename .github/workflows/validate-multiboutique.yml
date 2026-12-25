@@ -44,6 +44,9 @@ jobs:
       - name: Financial synchronization tests
         run: npm run test:financial-sync
 
+      - name: Financial hydration merge tests
+        run: npm run test:financial-hydration
+
       - name: Sale sync mutation tests
         run: npm run test:sale-sync
 
