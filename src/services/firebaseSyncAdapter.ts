@@ -426,12 +426,13 @@ export const createFirebaseSyncAdapter = (database: Firestore = db): SyncAdapter
     if (mutation.storeId !== actor.storeId) {
       throw new Error('La mutation ne correspond pas à la boutique authentifiée.');
     }
-    const isCatalogUpdate = mutation.operation === 'update'
-      && (mutation.entity === 'products' || mutation.entity === 'customers' || mutation.entity === 'suppliers');
-    if (mutation.operation !== 'create' && !isCatalogUpdate) {
-      throw new Error(
-        'Synchronisation bloquée : seules les créations et les modifications versionnées de produits, clients et fournisseurs sont autorisées.'
-      );
+    const isVersionedUpdate = mutation.operation === 'update'
+      && (mutation.entity === 'products' || mutation.entity === 'customers' || mutation.entity === 'suppliers'
+        || mutation.entity === 'expenses' || mutation.entity === 'cashSessions');
+    const isFinancialDelete = mutation.operation === 'delete'
+      && (mutation.entity === 'expenses' || mutation.entity === 'cashSessions');
+    if (mutation.operation !== 'create' && !isVersionedUpdate && !isFinancialDelete) {
+      throw new Error('Synchronisation bloquée : opération non autorisée pour cette collection.');
     }
 
     if (mutation.entity === 'purchaseReceiptOperations') {
@@ -654,6 +655,24 @@ export const createFirebaseSyncAdapter = (database: Firestore = db): SyncAdapter
         transaction.set(saleRef, sale);
         movementRefs.forEach((reference, index) => transaction.set(reference, movements[index]));
         transaction.set(operationRef, aggregate);
+      });
+      return;
+    }
+
+    if (mutation.operation === 'delete') {
+      const base = mutation.basePayload;
+      if (!base || base.id !== mutation.documentId
+        || (mutation.entity !== 'expenses' && mutation.entity !== 'cashSessions')) {
+        throw new Error('Suppression financière invalide : état de référence absent.');
+      }
+      const target = doc(database, 'stores', mutation.storeId, mutation.entity, mutation.documentId);
+      await runTransaction(database, async transaction => {
+        const snapshot = await transaction.get(target);
+        if (!snapshot.exists()) return;
+        if (!samePayload(snapshot.data(), base)) {
+          throw new Error('Conflit de suppression : le document financier a changé depuis sa sélection.');
+        }
+        transaction.delete(target);
       });
       return;
     }
