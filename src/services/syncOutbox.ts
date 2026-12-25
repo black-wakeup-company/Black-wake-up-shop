@@ -124,8 +124,11 @@ const validateMutation = (mutation: PendingSyncMutation): void => {
     && (mutation.basePayload === null || typeof mutation.basePayload !== 'object' || Array.isArray(mutation.basePayload))) {
     throw new Error('État de référence de synchronisation invalide.');
   }
-  if (mutation.basePayload !== undefined && mutation.operation !== 'update') {
-    throw new Error('Un état de référence ne s’applique qu’aux modifications.');
+  if (mutation.basePayload !== undefined && mutation.operation !== 'update' && mutation.operation !== 'delete') {
+    throw new Error('Un état de référence ne s’applique qu’aux modifications et suppressions sécurisées.');
+  }
+  if (mutation.operation === 'delete' && !mutation.basePayload) {
+    throw new Error('Une suppression doit contenir l’état de référence du document.');
   }
   if (mutation.basePayload && mutation.basePayload.id !== mutation.documentId) {
     throw new Error('L’état de référence ne correspond pas au document ciblé.');
