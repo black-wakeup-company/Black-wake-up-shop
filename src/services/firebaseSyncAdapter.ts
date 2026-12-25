@@ -414,11 +414,8 @@ const validatePayload = (
  * Safe first-stage Firebase adapter.
  *
  * CREATE is idempotent and never overwrites an existing different document.
- * Product/customer/supplier UPDATE uses an expected revision in a Firestore transaction:
- * - matching revision: write the complete next document with revision + 1;
- * - exact already-applied retry: acknowledge idempotently;
- * - stale or missing document: reject as a conflict.
- * Other updates and all deletes remain disabled pending their own policies.
+ * Product/customer/supplier/financial UPDATE uses an expected revision in a Firestore transaction.
+ * Financial deletes require an exact base snapshot and are restricted by coordinator role checks.
  * The coordinator invokes this adapter after identity and role checks.
  */
 export const createFirebaseSyncAdapter = (database: Firestore = db): SyncAdapter => ({
@@ -432,7 +429,7 @@ export const createFirebaseSyncAdapter = (database: Firestore = db): SyncAdapter
     const isFinancialDelete = mutation.operation === 'delete'
       && (mutation.entity === 'expenses' || mutation.entity === 'cashSessions');
     if (mutation.operation !== 'create' && !isVersionedUpdate && !isFinancialDelete) {
-      throw new Error('Synchronisation bloquée : opération non autorisée pour cette collection.');
+      throw new Error('Synchronisation bloquée : seules les créations, les modifications versionnées et les suppressions financières explicitement autorisées sont acceptées.');
     }
 
     if (mutation.entity === 'purchaseReceiptOperations') {
