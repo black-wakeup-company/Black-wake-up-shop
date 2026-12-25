@@ -10,17 +10,20 @@ import {
   Receipt,
   Coins,
   ShieldAlert,
-  Cloud
+  Cloud,
+  Users
 } from 'lucide-react';
 import { ImageUploader } from '../common/ImageUploader';
+import { TeamManagementView } from './TeamManagementView';
 
 interface SettingsModalProps {
   isOpen: boolean;
   onClose: () => void;
   onUpdateStoreName?: (name: string) => Promise<void>;
+  storeId: string;
 }
 
-export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, onUpdateStoreName }) => {
+export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, onUpdateStoreName, storeId }) => {
   const {
     settings,
     updateSettings,
@@ -30,7 +33,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, o
     resetAllData
   } = useBoutique();
 
-  const [activeTab, setActiveTab] = useState<'store' | 'tax' | 'backup'>('store');
+  const [activeTab, setActiveTab] = useState<'store' | 'tax' | 'backup' | 'team'>('store');
 
   const [boutiqueName, setBoutiqueName] = useState(settings.boutiqueName);
   const [slogan, setSlogan] = useState(settings.slogan);
@@ -178,6 +181,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, o
             <span>Devise & Taxes</span>
           </button>
           <button
+            onClick={() => setActiveTab('team')}
+            className={`py-3 px-4 text-xs font-semibold border-b-2 transition-colors flex items-center gap-2 ${
+              activeTab === 'team'
+                ? 'border-slate-900 text-slate-900'
+                : 'border-transparent text-slate-500 hover:text-slate-700'
+            }`}
+          >
+            <Users className="w-4 h-4" />
+            <span>Équipe</span>
+          </button>
+          <button
             onClick={() => setActiveTab('backup')}
             className={`py-3 px-4 text-xs font-semibold border-b-2 transition-colors flex items-center gap-2 ${
               activeTab === 'backup'
@@ -193,6 +207,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, o
         {/* Form Body */}
         <form onSubmit={handleSave}>
           <div className="p-6 space-y-4 max-h-[60vh] overflow-y-auto">
+            {activeTab === 'team' && <TeamManagementView storeId={storeId} />}
+
             {activeTab === 'store' && (
               <div className="space-y-4">
                 {/* Logo uploader from local device */}
@@ -540,14 +556,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, o
             >
               Fermer
             </button>
-            <button
+            {activeTab !== 'team' && <button
               type="submit"
               disabled={saving}
               className="px-5 py-2 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-lg transition-colors flex items-center gap-1.5 disabled:opacity-60"
             >
               <Save className="w-3.5 h-3.5" />
               <span>{saving ? 'Enregistrement…' : 'Enregistrer'}</span>
-            </button>
+            </button>}
           </div>
         </form>
       </div>
