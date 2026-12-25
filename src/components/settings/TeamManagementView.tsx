@@ -84,8 +84,7 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({ storeId 
     return base.toString();
   };
 
-  const submitInvitation = async (event: React.FormEvent) => {
-    event.preventDefault();
+  const submitInvitation = async () => {
     setCreating(true);
     setError('');
     setNotice('');
@@ -157,7 +156,7 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({ storeId 
           </div>
           <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-bold text-emerald-800">{pendingCount} en attente</span>
         </div>
-        <form onSubmit={submitInvitation} className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
           <label className="text-xs font-semibold text-slate-700">Nom complet
             <input required maxLength={120} value={name} onChange={event => setName(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm font-normal outline-none focus:border-emerald-600" placeholder="Nom de l’employé" />
           </label>
@@ -170,10 +169,10 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({ storeId 
               <option value="manager">Gestionnaire — opérations autorisées de gestion</option>
             </select>
           </label>
-          <button type="submit" disabled={creating || !name.trim() || !email.trim()} className="inline-flex items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 py-2.5 text-xs font-bold text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50 sm:col-span-2">
+          <button type="button" onClick={() => void submitInvitation()} disabled={creating || !name.trim() || !email.trim()} className="inline-flex items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 py-2.5 text-xs font-bold text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50 sm:col-span-2">
             <MailPlus className="h-4 w-4" /> {creating ? 'Création…' : 'Créer l’invitation'}
           </button>
-        </form>
+        </div>
         {createdLink && (
           <div className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 p-3">
             <p className="text-xs font-bold text-emerald-950">Lien d’invitation prêt à partager</p>
