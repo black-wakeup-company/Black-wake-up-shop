@@ -16,6 +16,7 @@ import { planPurchaseOrder, PurchaseOrderLineInput } from '../services/purchaseO
 import { planSupplierPayment } from '../services/supplierPaymentPlanner';
 import { planSupplierRefund } from '../services/supplierRefundPlanner';
 import { buildCatalogCreateMutation, buildCatalogUpdateMutation } from '../services/catalogSyncMutations';
+import { buildFinancialCreateMutation, buildFinancialUpdateMutation, buildFinancialDeleteMutation } from '../services/financialSyncMutations';
 import { buildSupplierFinancialSyncMutation } from '../services/supplierFinancialSyncMutation';
 import { mergeSupplierFinancialOperations } from '../services/supplierFinancialHydration';
 import { buildPurchaseOrderSyncMutation } from '../services/purchaseOrderSyncMutation';
@@ -150,8 +151,8 @@ interface BoutiqueContextType {
 
   // Expenses
   expenses: Expense[];
-  addExpense: (expense: Omit<Expense, 'id'>) => void;
-  deleteExpense: (id: string) => void;
+  addExpense: (expense: Omit<Expense, 'id'>) => Promise<void>;
+  deleteExpense: (id: string) => Promise<void>;
 
   // Suppliers and procurement
   suppliers: Supplier[];
@@ -170,8 +171,8 @@ interface BoutiqueContextType {
 
   // Cash Register Session
   cashSession: CashSession;
-  openCashSession: (openingAmount: number) => void;
-  closeCashSession: (actualAmount: number, notes?: string) => void;
+  openCashSession: (openingAmount: number) => Promise<void>;
+  closeCashSession: (actualAmount: number, notes?: string) => Promise<void>;
 
   // Settings & Utilities
   settings: BoutiqueSettings;
@@ -2384,61 +2385,90 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
   };
 
   // Expenses
-  const addExpense = (expData: Omit<Expense, 'id'>) => {
+  const addExpense = async (expData: Omit<Expense, 'id'>): Promise<void> => {
     if (!requireAdminAccess('expenses:manage', 'l’enregistrement des dépenses')) return;
     const newExp: Expense = {
       ...expData,
-      id: 'exp-' + Date.now()
+      id: 'exp-' + (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : Date.now().toString()),
+      revision: 0
     };
-    setExpenses((prev) => [newExp, ...prev]);
-    showToast(`Dépense de ${formatMoney(newExp.amount)} enregistrée`, 'success');
+    try {
+      if (isTenant && storeId) await syncOutbox.enqueue(buildFinancialCreateMutation(storeId, 'expenses', newExp));
+      setExpenses(prev => [newExp, ...prev]);
+      if (isTenant) requestSyncNow();
+      showToast(`Dépense de ${formatMoney(newExp.amount)} enregistrée`, 'success');
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Dépense non sécurisée : réessayez.', 'error');
+    }
   };
 
-  const deleteExpense = (id: string) => {
+  const deleteExpense = async (id: string): Promise<void> => {
     if (!requireAdminAccess('expenses:manage', 'la suppression des dépenses')) return;
-    setExpenses((prev) => prev.filter((e) => e.id !== id));
-    showToast('Dépense supprimée', 'info');
+    const current = expenses.find(expense => expense.id === id);
+    if (!current) return;
+    try {
+      if (isTenant && storeId) await syncOutbox.enqueue(buildFinancialDeleteMutation(storeId, 'expenses', current));
+      setExpenses(prev => prev.filter(expense => expense.id !== id));
+      if (isTenant) requestSyncNow();
+      showToast('Dépense supprimée', 'info');
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Suppression non sécurisée : réessayez.', 'error');
+    }
   };
 
   // Cash Session
-  const openCashSession = (openingAmount: number) => {
-    setCashSession({
-      id: 'sess-' + Date.now(),
+  const openCashSession = async (openingAmount: number): Promise<void> => {
+    const next: CashSession = {
+      id: 'sess-' + (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : Date.now().toString()),
       openedAt: new Date().toISOString(),
       openingAmount,
       cashierName: activeCashier?.name || settings.cashierName,
-      status: 'open'
-    });
-    showToast(`Session de caisse ouverte avec ${formatMoney(openingAmount)}`, 'success');
+      status: 'open',
+      revision: 0
+    };
+    try {
+      if (isTenant && storeId) await syncOutbox.enqueue(buildFinancialCreateMutation(storeId, 'cashSessions', next));
+      setCashSession(next);
+      if (isTenant) requestSyncNow();
+      showToast(`Session de caisse ouverte avec ${formatMoney(openingAmount)}`, 'success');
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Ouverture de caisse non sécurisée.', 'error');
+    }
   };
 
-  const closeCashSession = (actualAmount: number, notes?: string) => {
+  const closeCashSession = async (actualAmount: number, notes?: string): Promise<void> => {
+    if (cashSession.status !== 'open') {
+      showToast('Aucune session de caisse ouverte.', 'warning');
+      return;
+    }
     const cashSalesTotal = sales
-      .filter((s) => s.status === 'complete' && s.paymentMethod === 'especes' && new Date(s.date) >= new Date(cashSession.openedAt))
+      .filter(s => s.status === 'complete' && s.paymentMethod === 'especes' && new Date(s.date) >= new Date(cashSession.openedAt))
       .reduce((sum, s) => sum + s.total, 0);
-
     const cashExpensesTotal = expenses
-      .filter((e) => e.paymentMethod === 'especes' && new Date(e.date) >= new Date(cashSession.openedAt))
+      .filter(e => e.paymentMethod === 'especes' && new Date(e.date) >= new Date(cashSession.openedAt))
       .reduce((sum, e) => sum + e.amount, 0);
-
     const expected = cashSession.openingAmount + cashSalesTotal - cashExpensesTotal;
-
-    setCashSession((prev) => ({
-      ...prev,
+    const next: CashSession = {
+      ...cashSession,
       closedAt: new Date().toISOString(),
       closingAmountExpected: expected,
       closingAmountActual: actualAmount,
       status: 'closed',
-      notes
-    }));
-
-    const diff = actualAmount - expected;
-    if (Math.abs(diff) < 0.01) {
-      showToast('Caisse clôturée avec un solde parfait !', 'success');
-    } else if (diff > 0) {
-      showToast(`Caisse clôturée : Excédent de ${formatMoney(diff)}`, 'warning');
-    } else {
-      showToast(`Caisse clôturée : Écart de caisse de ${formatMoney(diff)}`, 'warning');
+      notes,
+      revision: (cashSession.revision ?? 0) + 1
+    };
+    try {
+      if (isTenant && storeId) {
+        await syncOutbox.enqueue(buildFinancialUpdateMutation(storeId, 'cashSessions', next, cashSession));
+      }
+      setCashSession(next);
+      if (isTenant) requestSyncNow();
+      const diff = actualAmount - expected;
+      if (Math.abs(diff) < 0.01) showToast('Caisse clôturée avec un solde parfait !', 'success');
+      else if (diff > 0) showToast(`Caisse clôturée : Excédent de ${formatMoney(diff)}`, 'warning');
+      else showToast(`Caisse clôturée : Écart de caisse de ${formatMoney(diff)}`, 'warning');
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Clôture de caisse non sécurisée.', 'error');
     }
   };
 
