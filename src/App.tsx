@@ -295,7 +295,7 @@ function BoutiqueApp({ ownerEmail, storeId, onSignOut, onUpdateStoreName }: { ow
         </div>
       </footer>
       <AdminPinModal isOpen={isAdminPinOpen} onClose={() => setIsAdminPinOpen(false)} onSuccess={() => setIsAdminPinOpen(false)} />
-      <SettingsModal isOpen={isSettingsOpen} onClose={() => setIsSettingsOpen(false)} onUpdateStoreName={onUpdateStoreName} />
+      <SettingsModal isOpen={isSettingsOpen} onClose={() => setIsSettingsOpen(false)} onUpdateStoreName={onUpdateStoreName} storeId={storeId} />
       <GoogleDriveBackupModal isOpen={isCloudSyncOpen} onClose={() => setIsCloudSyncOpen(false)} storeId={storeId} />
       <ToastContainer />
       <LockScreen />
