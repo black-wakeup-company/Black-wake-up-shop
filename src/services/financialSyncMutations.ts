@@ -16,7 +16,7 @@ const validateRecord = (entity: FinancialEntity, record: FinancialRecord): void 
     const expense = record as Expense;
     if (!Number.isFinite(expense.amount) || expense.amount <= 0
       || !expense.title.trim() || !Number.isFinite(Date.parse(expense.date))
-      || !['especes', 'carte', 'mobile_money', 'credit'].includes(expense.paymentMethod)) {
+      || !['especes', 'carte', 'mobile_money', 'virement', 'credit'].includes(expense.paymentMethod)) {
       throw new Error('Données de dépense invalides.');
     }
   } else {
