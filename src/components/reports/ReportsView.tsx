@@ -52,6 +52,7 @@ export const ReportsView: React.FC = () => {
 
   const currentExpenses = useMemo(() => {
     const now = new Date();
+    const nowTime = now.getTime();
     const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
     const weekStart = todayStart - 6 * 24 * 60 * 60 * 1000;
     const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
@@ -103,7 +104,7 @@ export const ReportsView: React.FC = () => {
 
   // Payment Breakdown
   const paymentBreakdown = useMemo(() => {
-    const map: Record<string, number> = {
+    const map: Record<'carte' | 'especes' | 'mobile_money' | 'virement', number> = {
       carte: 0,
       especes: 0,
       mobile_money: 0,
@@ -112,11 +113,16 @@ export const ReportsView: React.FC = () => {
     let creditGranted = 0;
 
     currentSales.forEach((s) => {
-      if (s.paymentMethod === 'credit') creditGranted += s.total;
-      else map[s.paymentMethod] = (map[s.paymentMethod] || 0) + s.total;
+      if (s.paymentMethod === 'credit') {
+        creditGranted += s.total;
+      } else if (s.paymentMethod in map) {
+        const method = s.paymentMethod as keyof typeof map;
+        map[method] += s.total;
+      }
     });
 
-    return { ...map, creditGranted, totalCollected: Object.values(map).reduce((sum, amount) => sum + amount, 0) };
+    const totalCollected = map.carte + map.especes + map.mobile_money + map.virement;
+    return { ...map, creditGranted, totalCollected };
   }, [currentSales]);
 
   // Top Selling Products
