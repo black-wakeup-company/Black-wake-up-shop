@@ -678,6 +678,68 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
   }, [isTenant, storeId]);
 
 
+  // Hydrate tenant expenses and the latest cash session without replacing newer local revisions.
+  useEffect(() => {
+    if (!isTenant || !storeId || !saleRecoveryReady) return;
+    let cancelled = false;
+    let inFlight = false;
+    const hydrateFinancialRecords = async () => {
+      if (cancelled || inFlight) return;
+      const user = auth.currentUser;
+      if (!user || !user.emailVerified) return;
+      inFlight = true;
+      try {
+        const membershipSnapshot = await getDoc(doc(getFirestore(auth.app), 'stores', storeId, 'members', user.uid));
+        if (!membershipSnapshot.exists()) return;
+        const membership = membershipSnapshot.data();
+        if (membership.active !== true) return;
+        const canReadExpenses = ['owner', 'manager'].includes(String(membership.role));
+        const [remoteExpenses, remoteSessions] = await Promise.all([
+          canReadExpenses ? storeDataService.list(storeId, 'expenses', user) : Promise.resolve([] as Expense[]),
+          storeDataService.list(storeId, 'cashSessions', user)
+        ]);
+        if (cancelled || auth.currentUser?.uid !== user.uid) return;
+
+        if (canReadExpenses) {
+          const localExpenses = JSON.parse(localStorage.getItem(storageKey('EXPENSES')) || '[]') as Expense[];
+          const byId = new Map<string, Expense>();
+          for (const expense of [...remoteExpenses, ...localExpenses]) {
+            const previous = byId.get(expense.id);
+            if (!previous || (expense.revision ?? 0) > (previous.revision ?? 0)) byId.set(expense.id, expense);
+          }
+          const mergedExpenses = [...byId.values()].sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
+          if (cancelled || auth.currentUser?.uid !== user.uid) return;
+          localStorage.setItem(storageKey('EXPENSES'), JSON.stringify(mergedExpenses));
+          setExpenses(mergedExpenses);
+        }
+
+        if (remoteSessions.length) {
+          const remoteLatest = [...remoteSessions].sort((a, b) => Date.parse(b.openedAt) - Date.parse(a.openedAt))[0];
+          const localSession = JSON.parse(localStorage.getItem(storageKey('CASH_SESSION')) || 'null') as CashSession | null;
+          const localIsNewer = localSession && (
+            Date.parse(localSession.openedAt) > Date.parse(remoteLatest.openedAt)
+            || (localSession.id === remoteLatest.id && (localSession.revision ?? 0) > (remoteLatest.revision ?? 0))
+          );
+          const chosen = localIsNewer ? localSession : remoteLatest;
+          if (cancelled || auth.currentUser?.uid !== user.uid) return;
+          localStorage.setItem(storageKey('CASH_SESSION'), JSON.stringify(chosen));
+          setCashSession(chosen);
+        }
+      } catch (error) {
+        console.warn('Financial cloud hydration deferred; local records preserved.', error);
+        if (!cancelled) showToast('Données financières distantes indisponibles : les données locales sont conservées.', 'warning');
+      } finally {
+        inFlight = false;
+      }
+    };
+    void hydrateFinancialRecords();
+    window.addEventListener('online', hydrateFinancialRecords);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('online', hydrateFinancialRecords);
+    };
+  }, [isTenant, storeId, saleRecoveryReady]);
+
   // Hydrate immutable receipt events. Each event is merged idempotently with stock revisions.
   useEffect(() => {
     if (!isTenant || !storeId || !saleRecoveryReady) return;
