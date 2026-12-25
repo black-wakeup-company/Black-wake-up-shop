@@ -34,6 +34,7 @@ export const ReportsView: React.FC = () => {
   // Filtered by timeframe
   const currentSales = useMemo(() => {
     const now = new Date();
+    const nowTime = now.getTime();
     const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
     const weekStart = todayStart - 6 * 24 * 60 * 60 * 1000;
     const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
@@ -41,6 +42,7 @@ export const ReportsView: React.FC = () => {
     return sales.filter((s) => {
       if (s.status !== 'complete') return false;
       const t = new Date(s.date).getTime();
+      if (!Number.isFinite(t) || t > nowTime) return false;
       if (timeframe === 'today') return t >= todayStart;
       if (timeframe === 'week') return t >= weekStart;
       if (timeframe === 'month') return t >= monthStart;
@@ -56,6 +58,7 @@ export const ReportsView: React.FC = () => {
 
     return expenses.filter((e) => {
       const t = new Date(e.date).getTime();
+      if (!Number.isFinite(t) || t > nowTime) return false;
       if (timeframe === 'today') return t >= todayStart;
       if (timeframe === 'week') return t >= weekStart;
       if (timeframe === 'month') return t >= monthStart;
@@ -166,7 +169,12 @@ export const ReportsView: React.FC = () => {
       const dayLabel = d.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric' });
 
       const dayTotal = sales
-        .filter((s) => s.status === 'complete' && s.date.startsWith(dateStr))
+        .filter((s) => {
+          if (s.status !== 'complete') return false;
+          const saleDate = new Date(s.date);
+          const saleDateKey = `${saleDate.getFullYear()}-${String(saleDate.getMonth() + 1).padStart(2, '0')}-${String(saleDate.getDate()).padStart(2, '0')}`;
+          return saleDateKey === dateStr;
+        })
         .reduce((sum, s) => sum + s.total, 0);
 
       days.push({ label: dayLabel, dateStr, total: dayTotal });
@@ -213,7 +221,7 @@ Chiffre d'Affaires des ventes (crédits inclus) : ${formatMoney(financial.totalR
 Coût d'Achat Marchandises : ${formatMoney(financial.totalCostOfGoods)}
 Marge Brute Commerciale : ${formatMoney(financial.grossMargin)}
 Charges & Dépenses Magasin : ${formatMoney(financial.totalExpensesAmount)}
-BÉNÉFICE NET BOUTIQUE : ${formatMoney(financial.netProfit)}
+RÉSULTAT ESTIMÉ APRÈS DÉPENSES ENREGISTRÉES : ${formatMoney(financial.netProfit)}
 Taux de marge nette : ${financial.netMarginRate.toFixed(1)}%
 Nombre de ventes : ${financial.salesCount}
 Articles Vendus : ${financial.itemsCount}
@@ -222,7 +230,7 @@ Panier Moyen : ${formatMoney(financial.avgBasket)}
 RÉPARTITION PAR MODE DE RÈGLEMENT :
 - Carte Bancaire : ${formatMoney(paymentBreakdown.carte || 0)}
 - Espèces : ${formatMoney(paymentBreakdown.especes || 0)}
-- Mobile Money : ${formatMoney(paymentBreakdown.mobile_money || 0)}
+- Mobile Money : ${formatMoney(paymentBreakdown.mobile_money || 0)}\n- Virements : ${formatMoney(paymentBreakdown.virement || 0)}
 - Crédits accordés non encaissés : ${formatMoney(paymentBreakdown.creditGranted || 0)}\nTotal réellement encaissé : ${formatMoney(paymentBreakdown.totalCollected)}
 --------------------------------------------------
     `.trim();
@@ -335,7 +343,7 @@ RÉPARTITION PAR MODE DE RÈGLEMENT :
         </div>
 
         <div className="bg-gradient-to-br from-slate-950 via-slate-900 to-emerald-950 text-white p-5 rounded-2xl border border-slate-800 col-span-1 sm:col-span-2 xl:col-span-1 shadow-lg">
-          <span className="text-xs font-medium text-slate-300">Bénéfice Net Réel</span>
+          <span className="text-xs font-medium text-slate-300">Résultat estimé après dépenses</span>
           <div className={`text-2xl font-bold mt-1 tabular-nums font-mono ${
             financial.netProfit >= 0 ? 'text-emerald-400' : 'text-rose-400'
           }`}>
