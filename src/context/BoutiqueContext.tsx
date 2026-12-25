@@ -694,16 +694,21 @@ export const BoutiqueProvider: React.FC<{ children: React.ReactNode; storeId?: s
         const membership = membershipSnapshot.data();
         if (membership.active !== true) return;
         const canReadExpenses = ['owner', 'manager'].includes(String(membership.role));
-        const [remoteExpenses, remoteSessions] = await Promise.all([
+        const [remoteExpenses, remoteSessions, pendingMutations] = await Promise.all([
           canReadExpenses ? storeDataService.list(storeId, 'expenses', user) : Promise.resolve([] as Expense[]),
-          storeDataService.list(storeId, 'cashSessions', user)
+          storeDataService.list(storeId, 'cashSessions', user),
+          syncOutbox.listPending(storeId)
         ]);
         if (cancelled || auth.currentUser?.uid !== user.uid) return;
 
         if (canReadExpenses) {
+          const locallyDeleted = new Set(pendingMutations
+            .filter(mutation => mutation.entity === 'expenses' && mutation.operation === 'delete')
+            .map(mutation => mutation.documentId));
           const localExpenses = JSON.parse(localStorage.getItem(storageKey('EXPENSES')) || '[]') as Expense[];
           const byId = new Map<string, Expense>();
           for (const expense of [...remoteExpenses, ...localExpenses]) {
+            if (locallyDeleted.has(expense.id)) continue;
             const previous = byId.get(expense.id);
             if (!previous || (expense.revision ?? 0) >= (previous.revision ?? 0)) byId.set(expense.id, expense);
           }
